@@ -1,4 +1,4 @@
-import RevHoles.Cooperative
+import RevHoles.CooperativeFixed
 
 /-!
 # A counterexample to Theorem 5.7.3 (soundness of the cooperative semantics)
@@ -213,5 +213,20 @@ theorem coop_not_sound :
       ¬ Relation.ReflTransGen (CompleteBwd I) G G' :=
   ⟨I, G, G', reachable, coop_step,
     fun h => G'_not_headClosed (complete_reach_headClosed reachable h)⟩
+
+/-! ### The repaired rule removes the orphans -/
+
+theorem e7_forgottenH : e7 ∈ ForgottenH I G 1 1 := by
+  simp only [ForgottenH, Finset.mem_filter]
+  refine ⟨by decide, .key 4, by decide, rfl, ⟨e4, by decide, by decide, Or.inr ⟨by decide, ?_⟩⟩,
+    k4_forgotten⟩
+  intro m i h; simp [e4] at h
+
+/-- With the repaired rule, `e8` and `e9` (the work done on `q`) go together with
+the creation of `q`. -/
+theorem fixed_removes_q : e8 ∈ ForgottenStar I G 1 1 e10 ∧ e9 ∈ ForgottenStar I G 1 1 e10 := by
+  have h7 := mem_closure.1 (forgottenH_subset (k := e10) e7_forgottenH)
+  have h8 : InClosure G _ e8 := .feed h7 (by decide) ⟨.key 9, by decide, by decide⟩
+  exact ⟨mem_closure.2 h8, mem_closure.2 (.feed h8 (by decide) ⟨.key 11, by decide, by decide⟩)⟩
 
 end RevHoles.Counterexample

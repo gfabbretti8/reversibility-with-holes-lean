@@ -22,6 +22,7 @@ that never loses anything.
 | Well-Foundedness (5.7.4) | `wellFounded_bwd` | ✅ proved |
 | **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound` | ✅ proved |
 | **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
+| Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -47,8 +48,34 @@ disappeared, so no sequence of complete backward steps can reach it
 (`Counterexample.lean`, 10 edges, checked by `decide`).
 
 Every edge of the counterexample is an instance of a concrete `sDπFR` rule. The
-counterexample holds whether "`k ∈ e`" in the definition of `𝓕` means head ∪
-tail or tail only.
+Lean proof uses the literal reading of "`k ∈ e`" (head ∪ tail); the same graph
+breaks the head-only reading too. Under the head ∪ tail and tail-only readings
+there is a second problem: a fork with one remembered and one forgotten child is
+removed, orphaning the remembered child (checked by hand, not in Lean).
+
+### The repaired cooperative rule
+
+`CooperativeFixed.lean` replaces `𝓕_{n_λ}(Ψ) ∪ {kill} ∪ 𝒞_{n_{-λ}}(Ψ)` with `𝓕*`:
+
+1. **head reading**: `𝓕ᴴ_{n_λ}(Ψ)` holds the edges *performed* by a forgotten
+   process located at `n_λ` (a forgotten key in the head), as in the filter `φ`;
+2. **closure**: `𝓕*` is the least set containing `𝓕ᴴ_{n_λ}(Ψ)` and the kill of
+   `n_λ` that is closed under consequences and under failures of the locations
+   its edges read.
+
+`𝓕*` contains `𝒞_{n_{-λ}}(Ψ)` (`consOf_subset_forgottenStar`), and on the
+counterexample it removes the work done on `q` (`Counterexample.fixed_removes_q`).
+
+Soundness follows from a generic **undo lemma** (`Closed.lean`, `undo_closed`):
+any set of edges closed under consequences and under failures of read locations
+can be removed by complete steps in reverse chronological order. The
+non-cooperative proof is now an instance of the same lemma.
+
+The second closure condition is needed. `undo-step-complete` cannot undo an
+action on a location that has died since, unless that death is undone first. So
+when a forgotten process has acted on a location killed by someone else, `𝓕*`
+also undoes that kill and its consequences. This is sound, but it may remove more
+than the cooperative semantics intends. Making that precise is the next step.
 
 ## Modelling choices
 
@@ -68,8 +95,10 @@ tail or tail only.
 RevHoles/Graph.lean           resources, causal hypergraphs, forward/backward rules, invariants
 RevHoles/Complete.lean        Loop Lemma, Square Property, BTI, WF
 RevHoles/NonCooperative.lean  Theorem 5.7.2
+RevHoles/Closed.lean          undo lemma for closed edge sets
 RevHoles/Cooperative.lean     cooperative semantics, head-closedness of complete derivations
-RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated
+RevHoles/CooperativeFixed.lean repaired rule and its soundness
+RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 ```
 
 ## Building
@@ -81,8 +110,9 @@ lake build
 
 ## Next steps
 
-* Fix the cooperative rule (for example, close `𝓕_{n_λ}` under consequences) and
-  prove the repaired version sound.
+* Precision of the repaired rule: characterize when `𝓕*` removes edges of a
+  remembered process (only through the kill-closure, when a forgotten process
+  acted on a location that died for unrelated reasons).
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
 * Formalize the filters `ξ`, `φ` and the commuting squares (Lemmas 5.4.1, 5.5.1).
