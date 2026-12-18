@@ -37,7 +37,7 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
 | Repaired filter `ξ⁺` (keeps kills) commutes with `⇝nc` | `xiPlus_square` | ✅ proved |
 | Repaired `φ` up to garbage, rule of `CooperativeGC` | `tools/revival_check.py` | ❌ false (revival, 11 edges) |
-| Recursive forgetting: sound up to garbage, removes nothing remembered | `coopR_sound_mod_garbage`, `coopR_quiet` | ✅ proved |
+| Recursive forgetting: sound up to garbage, removes nothing remembered, progress | `coopR_sound_mod_garbage`, `coopR_quiet`, `coopR_progress` | ✅ proved |
 | Repaired filter `Φ` commutes with `⇝co` up to garbage | `phiPlus_square` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
@@ -192,8 +192,9 @@ with work nobody remembers.
   is closed under consequences, and contains the forgotten work of every node
   whose kill it contains. An edge is forgotten work of `m_g` if it involves a
   process located at `m_g` and no remembered process. The rule is sound up to
-  garbage (`coopR_sound_mod_garbage`) and removes nothing remembered
-  (`coopR_quiet`).
+  garbage (`coopR_sound_mod_garbage`), removes nothing remembered
+  (`coopR_quiet`), and fires whenever the thesis says it should
+  (`coopR_progress`).
 * **Filter** `Φ`: the least subgraph containing every kill, every edge involving a
   process on an alive location, and every cause of its edges. It keeps every edge
   involving a remembered process (`phiPlus_keeps_remembered`).
@@ -248,5 +249,3 @@ lake build
 
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
-* Prove that recursive forgetting still always fires when the thesis says it
-  should (the analogue of progress for `CoopBwdR`).

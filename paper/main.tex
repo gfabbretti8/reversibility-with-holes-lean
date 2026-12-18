@@ -165,6 +165,7 @@ $\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{f
 $\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
 $\xi^+$ commutes with $\ncbwd$ (\cref{thm:xiplus}) & \lean{xiPlus\_square} & proved \\
 $\Phi$ commutes with $\cobwd$, up to garbage (\cref{thm:phiplus}) & \lean{phiPlus\_square} & proved \\
+Progress, recursive forgetting & \lean{coopR\_progress} & proved \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -1018,8 +1019,10 @@ rule \rl{undo-kill-recursive} (\lean{CoopBwdR}) has the premises of
 \cref{thm:garbage}'s rule ($n_l$ remembered, failure quiet) and removes $\mathcal
 R(k)$, the least set that contains the kill $k$, is closed under consequences, and
 contains the forgotten work of every $m_g$ whose kill it contains. It is sound up
-to garbage, like the rule it replaces (\lean{coopR\_sound\_mod\_garbage}), and it
-removes nothing remembered (\lean{coopR\_quiet}).
+to garbage, like the rule it replaces (\lean{coopR\_sound\_mod\_garbage}), it
+removes nothing remembered (\lean{coopR\_quiet}), and it has the same progress
+property (\lean{coopR\_progress}): it fires whenever $n_l$ is dead and remembered
+and no later incarnation of $n$ is.
 
 \paragraph{The repaired filter.} Let $\Phi(\G)$ be the least subgraph of $\G$
 that contains every kill and every edge involving a process on an alive location,

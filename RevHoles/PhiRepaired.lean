@@ -25,6 +25,7 @@ failed node (an edge touching no location) leaves an inert process.
 **Theorems.**
 * `coopR_sound_mod_garbage`: the rule is sound up to garbage.
 * `coopR_quiet`: it removes nothing remembered.
+* `coopR_progress`: it fires whenever the thesis says it should.
 * `phiPlus_square`: if `Ψ ↜co Ψ'` then `Φ(Ψ) ↜co* H` with `Φ(Ψ') ⊆ H` and
   `H \ Φ(Ψ')` garbage. Garbage cannot be avoided: a spawn from a dead node can
   be forgotten without any rule being able to remove it.
@@ -309,6 +310,15 @@ theorem coopR_sound_mod_garbage {G G' : Graph} (hR : Reachable I G) (h : CoopBwd
     have hDG : RClosure I G k ⊆ G := fun _ h => (mem_RClosure.1 h).mem
     exact sound_mod_garbage hR hDG fun d hd e he hf =>
       mem_RClosure.2 (.feed (mem_RClosure.1 hd) he hf)
+
+/-- **Progress** for recursive forgetting. In the concrete calculus, whenever the
+thesis' conditions hold (`n_l` is dead and remembered, and no later incarnation of
+`n` is remembered), `undo-kill-recursive` fires. -/
+theorem coopR_progress {G : Graph} (hR : CReachable I G) {n : ℕ} {l : ℤ} {k : Edge}
+    (hl : 0 < l) (hk : k ∈ G) (hk₁ : Res.loc n l ∈ k.head) (hk₂ : Res.loc n (-l) ∈ k.tail)
+    (hrem : LocRememberedC I G n l) (hlater : ∀ l', l < l' → ¬ LocRememberedC I G n l') :
+    CoopBwdR I G (G \ RClosure I G k) :=
+  .undoKill hl hk hk₁ hk₂ hrem (quiet_of_no_later hR hl hk hk₂ hlater)
 
 lemma remC_back {G : Graph} {b a : Res} (hs : Step1 G b a) (h : RememberedC I G a) :
     RememberedC I G b := by
