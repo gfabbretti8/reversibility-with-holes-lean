@@ -1,4 +1,4 @@
-import RevHoles.CooperativeGC
+import RevHoles.Progress
 
 /-!
 # A counterexample to Theorem 5.7.3 (soundness of the cooperative semantics)
@@ -257,5 +257,68 @@ theorem n_rememberedC : LocRememberedC I G 1 1 := by
 
 theorem gc_step : CoopBwdGC I G (G \ ForgottenD I G 1 1 e10) :=
   CoopBwdGC.undoKill (by decide) (by decide) (by decide) (by decide) n_rememberedC e10_quiet
+
+/-! ### The example is built by concrete `sDπFR` steps -/
+
+def nonneg : Res → Bool
+  | .loc _ i => decide (0 ≤ i)
+  | _ => true
+
+lemma tails_nonneg : ∀ k ∈ G, ∀ x ∈ k.tail, nonneg x = true ∨ k = e9 ∨ k = e10 := by decide
+
+lemma negTail_G {k : Edge} (hk : k ∈ G) (h : NegTail k) : k = e9 ∨ k = e10 := by
+  obtain ⟨n, i, hi, hx⟩ := h
+  rcases tails_nonneg k hk _ hx with h | h
+  · simp only [nonneg, decide_eq_true_eq] at h; omega
+  · exact h
+
+lemma rnd {H : Graph} {e : Edge} (hsub : H ⊆ G)
+    (h : ∀ r ∈ e.head, r ∉ e9.tail ∧ r ∉ e10.tail) : ReadsNoDead H e := by
+  intro r hr _ k hk hneg hrk
+  rcases negTail_G (hsub hk) hneg with rfl | rfl
+  · exact (h r hr).1 hrk
+  · exact (h r hr).2 hrk
+
+macro "edge_eq" "[" e:ident "]" : tactic =>
+  `(tactic| (simp only [$e:ident, Edge.mk.injEq, and_true]; ext x; simp only [Finset.mem_insert, Finset.mem_singleton]; tauto))
+
+macro "rnd_check" : tactic => `(tactic| exact rnd (by decide) (by decide))
+
+theorem creachable : CReachable I G := by
+  have h1 : CReachable I G1 := by
+    have := CReachable.step (I := I) (e := e1) CReachable.empty (by valid_step)
+      (by rw [show e1 = ⟨{.key 1, .loc 0 1, .loc 2 (-0)}, {.key 10, .loc 2 (0 + 1)}⟩ by decide]
+          exact .create (by decide) le_rfl (by decide) (Or.inr ⟨by decide, by decide⟩))
+      (by rnd_check)
+    simpa [G1] using this
+  have h2 : CReachable I G2 := .step h1 (by valid_step)
+    (by rw [show e2 = ⟨{.key 0, .loc 0 1, .loc 1 (-0)}, {.key 2, .loc 1 (0 + 1)}⟩ by decide]
+        exact .create (by decide) le_rfl (by decide) (Or.inr ⟨by decide, by decide⟩))
+    (by rnd_check)
+  have h3 : CReachable I G3 := .step h2 (by valid_step)
+    (by rw [show e3 = ⟨insert (.loc 1 1) {.key 2}, {.key 3, .key 5}⟩ by edge_eq [e3]]
+        exact .onLoc (by decide) (by decide) (by decide))
+    (by rnd_check)
+  have h4 : CReachable I G4 := .step h3 (by valid_step)
+    (by rw [show e4 = ⟨insert (.loc 1 1) {.key 5}, {.key 4, .key 6}⟩ by edge_eq [e4]]
+        exact .onLoc (by decide) (by decide) (by decide))
+    (by rnd_check)
+  have h5 : CReachable I G5 := .step h4 (by valid_step)
+    (by rw [show e5 = ⟨insert (.loc 1 1) {.key 3}, {.key 7}⟩ by edge_eq [e5]]
+        exact .onLoc (by decide) (by decide) (by decide))
+    (by rnd_check)
+  have h6 : CReachable I G6 := .step h5 (by valid_step) (.spawnS (by decide)) (by rnd_check)
+  have h7 : CReachable I G7 := .step h6 (by valid_step)
+    (by rw [show e7 = ⟨{.key 4, .loc 1 1, .loc 3 (-0)}, {.key 9, .loc 3 (0 + 1)}⟩ by decide]
+        refine .create (by decide) le_rfl (by decide) (Or.inl ?_)
+        refine ⟨e4, by decide, by decide, Or.inr ⟨by decide, fun m i h => ?_⟩⟩
+        simp [e4] at h)
+    (by rnd_check)
+  have h8 : CReachable I G8 := .step h7 (by valid_step)
+    (by rw [show e8 = ⟨insert (.loc 3 1) {.key 9}, {.key 11, .key 12}⟩ by edge_eq [e8]]
+        exact .onLoc (by decide) (by decide) (by decide))
+    (by rnd_check)
+  have h9 : CReachable I G9 := .step h8 (by valid_step) (.kill (by decide)) (by rnd_check)
+  exact .step h9 (by valid_step) (.kill (by decide)) (by rnd_check)
 
 end RevHoles.Counterexample

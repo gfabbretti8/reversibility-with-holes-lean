@@ -6,3 +6,4 @@ import RevHoles.Cooperative
 import RevHoles.CooperativeFixed
 import RevHoles.CooperativeGC
 import RevHoles.Counterexample
+import RevHoles.Progress

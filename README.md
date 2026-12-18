@@ -25,6 +25,7 @@ that never loses anything.
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
 | Undoing a failure **loses nothing remembered** | `undoKill_keeps_remembered` | ✅ proved |
+| **Progress**: the rule fires whenever the thesis' conditions hold | `progress` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -118,6 +119,21 @@ remembered process is harmless: it hands the process back.
 The premises are not vacuous: the rule applies to the 10-edge example
 (`Counterexample.gc_step`).
 
+### Progress
+
+`Progress.lean` adds the concrete edge shapes of `sDπFR` (`Shape`: local steps,
+spawn-s, spawn-f, kill, create-s) and the fact that the process left by a kill is
+`0` and never acts (`ReadsNoDead`). On graphs built by such steps (`CReachable`):
+
+`progress`: if `n_λ` is dead and remembered, and no later incarnation of `n` is
+remembered, then `undo-kill-cooperative` fires. The failure is quiet because any
+alive process caused by `n_{-λ}` is reached through a re-creation of `n` and is
+remembered by some later incarnation (`trail_later`).
+
+So the refined rule fires exactly when the thesis' rule does, with "remembered"
+taken over full causality. The 10-edge example is built by concrete steps
+(`Counterexample.creachable`).
+
 ## Modelling choices
 
 * A system `Ψ ▷ κ̃ : L` is represented by its causal graph `Ψ`. In every backward
@@ -139,7 +155,8 @@ RevHoles/NonCooperative.lean  Theorem 5.7.2
 RevHoles/Closed.lean          undo lemma for closed edge sets
 RevHoles/Cooperative.lean     cooperative semantics, head-closedness of complete derivations
 RevHoles/CooperativeFixed.lean repaired rule and its soundness
-RevHoles/CooperativeGC.lean   soundness up to garbage
+RevHoles/CooperativeGC.lean   soundness up to garbage, nothing remembered is lost
+RevHoles/Progress.lean        concrete edge shapes, progress
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 ```
 
@@ -152,9 +169,6 @@ lake build
 
 ## Next steps
 
-* Progress: show the rule can always fire when a remembered failure is quiet
-  and every later incarnation is forgotten. This would need the concrete edge
-  shapes of `sDπFR`.
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
 * Formalize the filters `ξ`, `φ` and the commuting squares (Lemmas 5.4.1, 5.5.1).
