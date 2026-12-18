@@ -159,6 +159,7 @@ Progress & \lean{progress} & proved \\
 \midrule
 $\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{false} \\
 $\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
+$\xi^+$ commutes with $\ncbwd$ (\cref{thm:xiplus}) & \lean{xiPlus\_square} & proved \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -765,7 +766,7 @@ A set $X\subseteq H$ of edges is \emph{garbage} in $H$ when
 The rule now removes $\D$, the closure of $\Fh_{n_\lambda}(\G)\cup\{k\}$ under
 consequences only (\lean{ForgottenD}, \lean{CoopBwdGC}).
 
-\begin{theorem}[\lean{coop\_sound\_mod\_garbage}]
+\begin{theorem}[\lean{coop\_sound\_mod\_garbage}]\label{thm:garbage}
 If $\G$ is reachable and $\G\cobwd\G'$, there is $H$ such that $\G\cpbwd^* H$,
 $\G'\subseteq H$, and $H\setminus\G'$ is garbage in $H$.
 \end{theorem}
@@ -965,11 +966,40 @@ Theorem~5.7.3.
 \paragraph{What this means.} Both filters can keep an edge while dropping what it
 read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ keeps
 a re-creation whose failure nobody remembers. The backward semantics run on the
-full graph then reach states that the filtered system cannot. A natural repair is
-to close each filter downward, keeping every cause of a kept edge, so that the
-visible part of a graph is always head-closed. For $\xi$ one must also make
-$\Cn$ treat a key with no visible producer as possibly caused by a dead location.
-We leave both for future work.
+full graph then reach states that the filtered system cannot.
+
+\paragraph{Repairing $\xi$.} Closing the filters downward is not enough: on five
+edges both squares still fail (\lean{tools/filter\_check.py}). What works is never
+to forget that a node died. Let $\xi^+(\G)$ keep every kill edge and every edge
+that touches an alive location.
+
+\begin{theorem}[\lean{xiPlus\_square}]\label{thm:xiplus}
+For every graph $\G$ reachable in the calculus, if $\G \ncbwd \G'$ then
+$\xi^+(\G) \ncbwd^* \xi^+(\G')$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+For an ordinary step undoing $e$, the alive locations of the other edges do not
+change, so $\xi^+(\G') = \xi^+(\G)\setminus\{e\}$, and $e$, if kept, is undoable
+in $\xi^+(\G)$: the creators of the locations it reads are kept. For
+\rl{undo-failures}, $\xi^+(\G)$ first takes the same rule. It removes every kill,
+but it may miss consequences whose link to a failure went through a dropped edge
+(a spawn from a dead node, say, whose arrival on $\bot$ is kept). Those edges are
+consequences of a failure in $\G$, so they form a set closed under consequences
+that reads only alive locations and contains no kill. Ordinary steps remove it,
+leaves first. Reachable graphs are acyclic, so a leaf always exists.
+\end{proof}
+
+With the example of \cref{ex:xi}, $\xi^+$ keeps the kill $e_2$ in both graphs, and
+the square closes in one step.
+
+\paragraph{Repairing $\phi$.} Keeping kills and closing $\phi$ downward fixes
+\cref{ex:phi}, but some squares then close only up to garbage, as in
+\cref{thm:garbage}: when a process on $n$ spawns to $\bot$, $n$ is killed and
+the arrival is undone, the spawn from the dead node is forgotten, but no
+cooperative step can remove it. We have
+checked this weaker statement on graphs of up to five edges; proving it is left
+for future work.
 
 %======================================================================
 \section{The Lean development}
@@ -994,6 +1024,7 @@ File & Content \\
 \lean{Progress.lean} & concrete edge shapes, progress \\
 \lean{Counterexample.lean} & the running example: counterexample and sanity checks \\
 \lean{Filters.lean} & the filters $\xi$, $\phi$ and the failure of their lemmas \\
+\lean{FiltersRepaired.lean} & acyclicity; the repaired filter $\xi^+$ \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1007,8 +1038,8 @@ congruence are not modelled. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
-is the general result of~\cite{LanesePU20} and is not re-proved. A repair of the
-filters, the precision argument for the
+is the general result of~\cite{LanesePU20} and is not re-proved. The repair of
+$\phi$, the precision argument for the
 non-cooperative semantics, and the converse of progress are left for future work.
 
 %======================================================================

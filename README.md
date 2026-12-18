@@ -35,6 +35,7 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | **Filter `ξ` commutes with `⇝nc` (Lemma 5.4.1)** | `XiCounterexample.xi_square_fails` | ❌ **false**, even with many steps |
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
+| Repaired filter `ξ⁺` (keeps kills) commutes with `⇝nc` | `xiPlus_square` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -169,8 +170,17 @@ six for `φ`, 2,323,189 graphs), then formalized the smallest counterexamples
   also removes the re-creation, so no derivation reaches `φ(Ψ₁)`
   (`phi_square_fails`).
 
-Both filters can keep an edge while dropping what it read. A natural repair is
-to close each filter downward (keep every cause of a kept edge).
+Both filters can keep an edge while dropping what it read.
+
+**Repair of `ξ`** (`FiltersRepaired.lean`, `xiPlus_square`, proved). Closing the
+filters downward is not enough. What works is never forgetting that a node
+died: `ξ⁺` keeps every kill edge and every edge touching an alive location. Then
+`Ψ ↜nc Ψ'` implies `ξ⁺(Ψ) ↜nc* ξ⁺(Ψ')`. After `undo-failures`, the filtered graph
+may still hold consequences whose link to the failure went through a dropped
+edge; ordinary steps remove them, leaves first.
+
+**Repair of `φ`** (open). Keeping kills and closing `φ` downward closes the
+square up to garbage on all graphs checked (up to five edges).
 
 ## Modelling choices
 
@@ -197,6 +207,7 @@ RevHoles/CooperativeGC.lean   soundness up to garbage, nothing remembered is los
 RevHoles/Progress.lean        concrete edge shapes, progress
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
+RevHoles/FiltersRepaired.lean acyclicity; repaired filter ξ⁺ commutes with ↜nc
 tools/filter_check.py         brute-force check of the filter lemmas on small graphs
 ```
 
@@ -211,5 +222,5 @@ lake build
 
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
-* Repair the filters (close them downward; for `ξ`, also treat keys with no
-  visible producer as possibly caused by a dead location) and prove the squares.
+* Prove the repaired `φ` square (keep kills, close downward), which holds up to
+  garbage on all graphs checked.
