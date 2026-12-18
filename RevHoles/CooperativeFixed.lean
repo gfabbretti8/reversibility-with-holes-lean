@@ -31,6 +31,16 @@ open Classical in
 noncomputable def ForgottenH (G : Graph) (n : ℕ) (l : ℤ) : Graph :=
   G.filter fun e => ∃ k ∈ e.head, k.isKey ∧ LocOf G k n l ∧ ¬ Remembered I G k
 
+/-- The thesis' rule `undo-kill-cooperative` under the *head reading* of `𝓕`
+(`k ∈ e` read as `k ∈ e^H`, as in the filter `φ`): only edges performed by a
+forgotten process of `n_l` are removed. -/
+inductive CoopBwdHead : Graph → Graph → Prop
+  | undoStep {G : Graph} {e : Edge} : CanUndo I G e → ¬ IsKill e → CoopBwdHead G (G.erase e)
+  | undoKill {G : Graph} {n : ℕ} {l : ℤ} {k : Edge} :
+      0 < l → k ∈ G → Res.loc n l ∈ k.head → Res.loc n (-l) ∈ k.tail →
+      LocRemembered I G n l → (∀ l', l < l' → ¬ LocRemembered I G n l') →
+      CoopBwdHead G (((G \ ForgottenH I G n l).erase k) \ ConsOf G n (-l))
+
 /-- The least set of edges of `G` containing `S` that is closed under
 consequences and under failures of read locations. -/
 inductive InClosure (G S : Graph) : Edge → Prop

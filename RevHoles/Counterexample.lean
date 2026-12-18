@@ -258,6 +258,85 @@ theorem n_rememberedC : LocRememberedC I G 1 1 := by
 theorem gc_step : CoopBwdGC I G (G \ ForgottenD I G 1 1 e10) :=
   CoopBwdGC.undoKill (by decide) (by decide) (by decide) (by decide) n_rememberedC e10_quiet
 
+/-! ### The counterexample under the head reading of `𝓕`
+
+Read `k ∈ e` as `k ∈ e^H`. Then `e3` is kept: it is performed by `κ2`, which is
+remembered (`κ2 ≺ₚ κ3 ≺ₚ κ7 ≺ₚ κ8` on the alive `m₁`). So `e5` keeps its cause.
+But `e7` is still removed (performed by the forgotten `κ4`) and `e8` still
+survives: the counterexample does not depend on the reading. -/
+
+theorem k2_remembered : Remembered I G (.key 2) := by
+  refine ⟨.key 8, ?_, 2, 1, ⟨e6, by decide, by decide, Or.inr ⟨by decide, ?_⟩⟩, by decide⟩
+  · exact Relation.TransGen.tail (b := .key 7)
+      (Relation.TransGen.tail (b := .key 3)
+        (Relation.TransGen.single ⟨e3, by decide, by decide, by decide, rfl, rfl⟩)
+        ⟨e5, by decide, by decide, by decide, rfl, rfl⟩)
+      ⟨e6, by decide, by decide, by decide, rfl, rfl⟩
+  · intro m i h; simp [e6] at h
+
+lemma head_e3 : ∀ k ∈ e3.head, k = .key 2 ∨ k = .loc 1 1 := by decide
+lemma head_e8 : ∀ k ∈ e8.head, k = .key 9 ∨ k = .loc 3 1 := by decide
+
+theorem e3_not_forgottenH : e3 ∉ ForgottenH I G 1 1 := by
+  classical
+  intro h
+  simp only [ForgottenH, Finset.mem_filter] at h
+  obtain ⟨-, k, hk, hkey, -, hfor⟩ := h
+  rcases head_e3 k hk with rfl | rfl
+  · exact hfor k2_remembered
+  · exact absurd hkey (by decide)
+
+theorem e8_not_forgottenH : e8 ∉ ForgottenH I G 1 1 := by
+  classical
+  intro h
+  simp only [ForgottenH, Finset.mem_filter] at h
+  obtain ⟨-, k, hk, hkey, ⟨e, he, hke, hl⟩, -⟩ := h
+  rcases head_e8 k hk with rfl | rfl
+  · obtain rfl := prod9 e he hke
+    rcases hl with h | ⟨-, h⟩
+    · exact absurd h (by decide)
+    · exact h 3 1 (by decide)
+  · exact absurd hkey (by decide)
+
+noncomputable def Gh : Graph := ((G \ ForgottenH I G 1 1).erase e10) \ ConsOf G 1 (-1)
+
+theorem coop_head_step : CoopBwdHead I G Gh :=
+  CoopBwdHead.undoKill (by decide) (by decide) (by decide) (by decide)
+    n_remembered n_later_forgotten
+
+theorem e3_not_cons : e3 ∉ ConsOf G 1 (-1) := by
+  intro h
+  simp only [ConsOf, Finset.mem_filter] at h
+  obtain ⟨-, a, -, hc⟩ := h
+  obtain ⟨c, e, he, h₁, -⟩ := hc.exists_step1
+  exact no_n_minus e he h₁
+
+/-- Under the head reading, `e3` (the cause of `e5`) is kept. -/
+theorem e3_kept : e3 ∈ Gh := by
+  simp only [Gh, Finset.mem_sdiff, Finset.mem_erase]
+  exact ⟨⟨by decide, by decide, e3_not_forgottenH⟩, e3_not_cons⟩
+
+theorem Gh_not_headClosed : ¬ HeadClosed I Gh := by
+  intro h
+  have he8 : e8 ∈ Gh := by
+    simp only [Gh, Finset.mem_sdiff, Finset.mem_erase]
+    exact ⟨⟨by decide, by decide, e8_not_forgottenH⟩, e8_not_cons⟩
+  rcases h e8 he8 (.key 9) (by decide) with hI | ⟨p, hp, hpt⟩
+  · exact absurd hI (by decide)
+  · have hpG : p ∈ G := by
+      simp only [Gh, Finset.mem_sdiff, Finset.mem_erase] at hp
+      exact hp.1.2.1
+    obtain rfl := prod9 p hpG hpt
+    simp only [Gh, Finset.mem_sdiff, Finset.mem_erase] at hp
+    exact hp.1.2.2 e7_forgottenH
+
+/-- **Theorem 5.7.3 fails under the head reading too.** -/
+theorem coop_head_not_sound :
+    ∃ (I : Set Res) (G G' : Graph), Reachable I G ∧ CoopBwdHead I G G' ∧
+      ¬ Relation.ReflTransGen (CompleteBwd I) G G' :=
+  ⟨I, G, Gh, reachable, coop_head_step,
+    fun h => Gh_not_headClosed (complete_reach_headClosed reachable h)⟩
+
 /-! ### The example is built by concrete `sDπFR` steps -/
 
 def nonneg : Res → Bool

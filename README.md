@@ -27,7 +27,7 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Backward Transitions are Independent (5.7.3) | `backward_independent` | ✅ proved |
 | Well-Foundedness (5.7.4) | `wellFounded_bwd` | ✅ proved |
 | **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound` | ✅ proved |
-| **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
+| **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_head_not_sound` | ❌ **false as stated**: counterexample |
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
 | Undoing a failure **loses nothing remembered** | `undoKill_keeps_remembered` | ✅ proved |
@@ -56,11 +56,15 @@ are located on `q`. The resulting graph contains an edge whose cause has
 disappeared, so no sequence of complete backward steps can reach it
 (`Counterexample.lean`, 10 edges, checked by `decide`).
 
-Every edge of the counterexample is an instance of a concrete `sDπFR` rule. The
-Lean proof uses the literal reading of "`k ∈ e`" (head ∪ tail); the same graph
-breaks the head-only reading too. Under the head ∪ tail and tail-only readings
-there is a second problem: a fork with one remembered and one forgotten child is
-removed, orphaning the remembered child (checked by hand, not in Lean).
+Every edge of the counterexample is an instance of a concrete `sDπFR` rule.
+
+We read "`k ∈ e`" in the definition of `𝓕` as `k ∈ e^H`: `𝓕` collects the actions
+*performed* by forgotten processes, as in the filter `φ`. Under this reading the
+fork `e3` is kept, because its process `κ2` is remembered, so the past of the
+live process on `m` is intact (`e3_kept`). The orphan `e8` remains
+(`coop_head_not_sound`). The literal head ∪ tail reading also removes `e3`,
+whose tail holds the forgotten `κ5`, and orphans `e5` as well
+(`coop_not_sound`); the tail-only reading orphans `e5`.
 
 ### The repaired cooperative rule
 

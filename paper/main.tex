@@ -143,7 +143,7 @@ Square Property & \lean{square\_property} & proved \\
 Backward Transitions are Independent & \lean{backward\_independent} & proved \\
 Well-Foundedness & \lean{wellFounded\_bwd} & proved \\
 Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound} & proved \\
-Cooperative soundness (Thm 5.7.3) & \lean{Counterexample.coop\_not\_sound} & \textbf{false} \\
+Cooperative soundness (Thm 5.7.3) & \lean{Counterexample.coop\_head\_not\_sound} & \textbf{false} \\
 \midrule
 Undo lemma for closed edge sets & \lean{undo\_closed} & proved \\
 Soundness of the repaired rule $\Fs$ & \lean{coop\_fixed\_sound} & proved \\
@@ -270,9 +270,9 @@ $e_{10}$ & kill on $n$ & $\kappa_6, n_1$ & $\kappa_{14}, n_{-1}$ \\
   }
   \node[ev]   (e1)  at (1.0,0)    {$e_1$};
   \node[ev]   (e2)  at (2.2,0)    {$e_2$};
-  \node[rm]   (e3)  at (3.4,-2.6) {$e_3$};
+  \node[ev]   (e3)  at (3.4,-2.6) {$e_3$};
   \node[rm]   (e4)  at (4.8,-2.6) {$e_4$};
-  \node[orph] (e5)  at (6.2,-2.6) {$e_5$};
+  \node[ev]   (e5)  at (6.2,-2.6) {$e_5$};
   \node[ev]   (e6)  at (7.6,-1.3) {$e_6$};
   \node[rm]   (e7)  at (9.0,-2.6) {$e_7$};
   \node[orph] (e8)  at (10.4,-3.9){$e_8$};
@@ -291,8 +291,8 @@ $e_{10}$ & kill on $n$ & $\kappa_6, n_1$ & $\kappa_{14}, n_{-1}$ \\
 \caption{The running example, one lane per location. An arrow $e\to e'$ means
 that $e'$ reads a resource produced by $e$; reads of $n_1$ produced by $e_2$ are
 omitted. In red, the edges removed by the cooperative rule when undoing the
-failure of $n_1$ (\cref{sec:counterexample}); dashed in orange, survivors whose
-cause has been removed.}
+failure of $n_1$, with $\F$ read on heads (\cref{sec:counterexample}); dashed in
+orange, a survivor whose cause has been removed.}
 \label{fig:run}
 \end{figure}
 
@@ -405,7 +405,12 @@ follows.
   sits on an alive location; $n_\lambda$ is remembered if some remembered key sits
   on it (\lean{Remembered}, \lean{LocRemembered}).
 \item $\F_{n_\lambda}(\G) = \{ e\in\G \mid \exists k\in e.\ loc(k)=n_\lambda,\
-  k \text{ not remembered}\}$: edges mentioning a forgotten process of $n_\lambda$.
+  k \text{ not remembered}\}$: the forgotten work of $n_\lambda$. We read
+  $k\in e$ as $k\in e^H$: $\F$ collects the actions \emph{performed} by a forgotten
+  process of $n_\lambda$. This is the reading that matches the thesis' filter
+  $\phi$, which keeps every edge consuming a remembered process; other readings are
+  discussed at the end of \cref{sec:counterexample} (\lean{ForgottenH},
+  \lean{CoopBwdHead}).
 \item $\Cn_{n_{-\lambda}}(\G)$: edges producing something caused by the failure
   $n_{-\lambda}$.
 \end{itemize}
@@ -435,8 +440,10 @@ Take the running example and undo the failure $e_{10}$ of $n_1$.
   descendants $\kappa_9,\kappa_{11},\kappa_{12}$ sit on the dead $q_1$, and $\kappa_{13}$
   on $q_{-1}$. Key $\kappa_6$ is forgotten too, and so is $\kappa_5$, whose descendants
   are those of $\kappa_4$ and $\kappa_6$.
-\item \emph{What is removed.} $\F_{n_1} = \{e_3, e_4, e_7, e_{10}\}$: $e_7$ mentions
-  $\kappa_4$, and $e_3$ mentions $\kappa_5$ in its tail. $\Cn_{n_{-1}}$ is empty.
+\item \emph{What is removed.} $\F_{n_1} = \{e_4, e_7, e_{10}\}$, performed by the
+  forgotten $\kappa_5$, $\kappa_4$ and $\kappa_6$. $\Cn_{n_{-1}}$ is empty. The fork $e_3$
+  is kept: it is performed by $\kappa_2$, which is remembered, so the past of the
+  live process $\kappa_8$ ($e_2, e_3, e_5, e_6$) is intact (\lean{e3\_kept}).
 \item \emph{What survives.} $e_8$ mentions only $\kappa_9,\kappa_{11},\kappa_{12}$, all
   located on $q_1$, not on $n_1$. So $e_8$ survives, but it reads $\kappa_9$ and $q_1$,
   whose only producer $e_7$ is gone.
@@ -449,7 +456,7 @@ is \emph{head-closed}: everything an edge reads is initial or produced by an edg
 (\lean{complete\_reach\_headClosed}). The graph left by the cooperative step is not
 head-closed.
 
-\begin{theorem}[\lean{Counterexample.coop\_not\_sound}]
+\begin{theorem}[\lean{Counterexample.coop\_head\_not\_sound}]
 There exist a reachable graph $\G$ and a cooperative step $\G\cobwd\G'$ such that
 $\G\not\cpbwd^*\G'$.
 \end{theorem}
@@ -463,22 +470,25 @@ $e$ ``a leaf''. But $e$ is a leaf \emph{of $\F$}, while \rl{undo-step-complete}
 needs a leaf \emph{of the whole graph}. In \cref{ex:counter}, $e_7$ is maximal in
 $\F_{n_1}$, but $e_8$ depends on it from outside $\F_{n_1}$.
 
-\paragraph{Readings of ``$k\in e$''.} The definition of $\F$ leaves open whether
-$k\in e$ means head, tail or both. The counterexample does not depend on it:
+\paragraph{Readings of ``$k\in e$''.} Taken literally, the definition of $\F$
+leaves open whether $k\in e$ means head, tail or both. The other readings are
+worse: they also catch $e_3$, because its tail contains the forgotten $\kappa_5$.
+Removing $e_3$ is wrong, since $e_5$, and through it the live $\kappa_8$, depends on
+$\kappa_3$, which $e_3$ produced. Every reading leaves an orphan:
 \begin{center}
 \small
 \begin{tabular}{@{}lll@{}}
 \toprule
 Reading & $\F_{n_1}$ & Orphaned survivor \\
 \midrule
-head $\cup$ tail (literal; used in Lean) & $e_3, e_4, e_7, e_{10}$ & $e_8$ (no $e_7$), $e_5$ (no $e_3$) \\
-head only (matches the filter $\phi$) & $e_4, e_7, e_{10}$ & $e_8$ \\
+head only (this paper) & $e_4, e_7, e_{10}$ & $e_8$ (no $e_7$) \\
+head $\cup$ tail & $e_3, e_4, e_7, e_{10}$ & $e_8$ (no $e_7$), $e_5$ (no $e_3$) \\
 tail only & $e_3, e_4, e_{10}$ & $e_5$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-The second failure, a fork removed because \emph{one} of its children is forgotten,
-was checked by hand only.
+Lean checks the head reading (\lean{coop\_head\_not\_sound}) and the
+head~$\cup$~tail reading (\lean{coop\_not\_sound}).
 
 %======================================================================
 \section{Repairing the cooperative semantics}
@@ -501,8 +511,7 @@ key located at $n_\lambda$: the actions \emph{performed} by forgotten processes
 kill $k$ that is closed in the sense of the undo lemma (\lean{ForgottenStar}).
 \end{definition}
 
-The head reading no longer removes $e_3$ in \cref{ex:counter}, because $e_3$ is
-performed by the remembered $\kappa_2$. The closure adds $e_8$ and $e_9$, the work
+As in \cref{ex:counter}, $e_3$ is kept. The closure adds $e_8$ and $e_9$, the work
 done on $q$ (\lean{Counterexample.fixed\_removes\_q}), and it contains
 $\Cn_{n_{-\lambda}}(\G)$ (\lean{consOf\_subset\_forgottenStar}).
 
