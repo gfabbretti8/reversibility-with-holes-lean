@@ -197,8 +197,11 @@ repair both lemmas.
   Both follow from `view_removal`. If a step removes `D` and every edge it turns
   into a seed was already in the view, then `View(Ψ \ D) ⊆ View Ψ \ D` and the
   difference is work on dead nodes that nothing reads.
-* Garbage cannot be avoided (a spawn from a dead node can be forgotten but never
-  undone), but it is not part of the semantics: no rule collects it.
+* Garbage cannot be avoided, but it is not part of the semantics: no rule
+  collects it. Example: in the φ counterexample, undo the arrival on ⊥. The
+  spawn that `n` performed before it died now feeds nothing, so the view drops
+  it, but no rule can undo it alone: ordinary undo needs `n_1` alive, and
+  `undo-failures` would also remove the kill.
 * `tools/view_check.py` replays both runs and checks the theorems on all 144,068
   runs up to five edges: no failure; 16 steps per semantics need garbage.
 

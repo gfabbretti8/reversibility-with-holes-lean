@@ -19,6 +19,16 @@
 \definecolor{removed}{RGB}{200,40,40}
 \definecolor{orphan}{RGB}{230,140,0}
 \definecolor{keep}{RGB}{60,60,60}
+\tikzset{
+  gev/.style={draw, rounded corners=2pt, minimum width=7mm, minimum height=5mm, font=\small, fill=white},
+  gdrop/.style={gev, draw=gray!60, text=gray!60, dashed},
+  grm/.style={gev, draw=removed, very thick, text=removed},
+  gorph/.style={gev, draw=orphan, very thick, dashed},
+  gdep/.style={-{Stealth[length=2mm]}, thin},
+  glbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
+  glane/.style={font=\small\itshape, anchor=east},
+  gtitle/.style={font=\small, anchor=west}}
+\newcommand{\lanes}[2]{\foreach \y/\name in {#1} {\draw[gray!40] (0.2,\y) -- (#2,\y); \node[glane] at (0.15,\y) {\name};}}
 
 \newtheorem{theorem}{Theorem}
 \newtheorem{lemma}[theorem]{Lemma}
@@ -923,8 +933,30 @@ re-creation is an ordinary non-cooperative step, $\G\ncbwd\G_1 = \{e_1,e_2\}$. I
 $\G_1$ the kill $e_2$ is the last failure of $n$, so $\xi$ keeps it:
 $\xi(\G_1) = \{e_1, e_2\}$. Backward steps only remove edges, so no derivation, of
 any length, leads from $\xi(\G)$ to $\xi(\G_1)$
-(\lean{xi\_square\_fails}).
+(\lean{xi\_square\_fails}), see \cref{fig:xi}.
 \end{example}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+  \foreach \dx/\title/\stE in {0/{(a) $\xi(\G)$}/gdrop, 5.6/{(b) $\xi(\G_1)$, $\G_1=\G\setminus\{e_3\}$}/gev} {
+    \begin{scope}[xshift=\dx cm]
+      \lanes{0/{$\bot$}, -1.2/{$n$}}{4.6}
+      \node[gtitle] at (0,0.7) {\title};
+      \node[gev] (a1) at (1.0,0) {$e_1$};
+      \node[\stE] (a2) at (2.4,-1.2) {$e_2$};
+      \draw[gdep] (a1) -- node[glbl]{$\kappa_2,n_1$} (a2);
+    \end{scope}}
+  \node[gev] (b3) at (3.8,0) {$e_3$};
+  \draw[gdep] (2.4,-1.2) ++(0.35,0.1) -- node[glbl]{$n_{-1}$} (b3);
+\end{tikzpicture}
+\caption{\Cref{ex:xi}. Dashed grey: edges a filter drops. (a) $\xi$ drops the kill
+$e_2$, because $e_3$ follows it. (b) After undoing $e_3$, $\xi$ keeps $e_2$:
+backward steps only remove edges, so (a) never reaches (b). The view keeps $e_2$
+in both graphs: it is a kill.}
+\label{fig:xi}
+\end{figure}
+
 
 The same graph refutes the two auxiliary results the thesis' proof relies on.
 \emph{Coherence} states that adding edges that are not kills does not change what
@@ -959,8 +991,42 @@ $\phi(\G_1) = \{e_5\}$. This graph contains the re-creation $e_5$, which reads
 $n_{-1}$, but not the kill $e_4$ that produced it. A cooperative derivation can
 only remove the kill $e_4$ with \rl{undo-kill-cooperative}, which also removes its
 consequence $e_5$. So no derivation, of any length, goes from $\phi(\G)$ to
-$\phi(\G_1)$ (\lean{phi\_square\_fails}).
+$\phi(\G_1)$ (\lean{phi\_square\_fails}), see \cref{fig:phi}.
 \end{example}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[yscale=0.95]
+  \newcommand{\phirow}[8]{%
+    \begin{scope}[yshift=#1 cm]
+      \lanes{0/{$\bot$}, -1.1/{$n$}}{7.7}
+      \node[gtitle] at (0,0.65) {#2};
+      \node[#3] (p1) at (1.0,0) {$e_1$};
+      \node[#4] (p2) at (2.2,-1.1) {$e_2$};
+      \node[#5] (p3) at (3.4,-1.1) {$e_3$};
+      \node[#6] (p4) at (4.6,-1.1) {$e_4$};
+      \node[#7] (p5) at (5.6,0) {$e_5$};
+      \draw[gdep] (p1) -- node[glbl]{$\kappa_2$} (p2);
+      \draw[gdep] (p2) -- node[glbl]{$\kappa_3$} (p3);
+      \draw[gdep] (p2) to[bend right=35] node[glbl]{$\kappa_4$} (p4);
+      \draw[gdep] (p4) -- node[glbl]{$n_{-1}$} (p5);
+      #8
+    \end{scope}}
+  \phirow{0}{(a) $\G$: $\phi(\G)=\mathcal V(\G)=\G$}{gev}{gev}{gev}{gev}{gev}
+    {\node[gev] (p6) at (7.2,0) {$e_6$}; \draw[gdep] (p3) -- node[glbl,pos=.82]{$\kappa_5$} (p6);}
+  \phirow{-2.9}{(b) $\phi(\G_1)$, $\G_1=\G\setminus\{e_6\}$}{gdrop}{gdrop}{gdrop}{gdrop}{gev}{}
+  \phirow{-5.8}{(c) $H=\mathcal V(\G)\setminus\{e_6\}$ against $\mathcal V(\G_1)$}{gev}{gev}{gorph}{gev}{gev}{}
+\end{tikzpicture}
+\caption{\Cref{ex:phi}. (a) The arrival $e_6$ on $\bot$ makes the history of
+$n_1$ remembered, so both filters keep everything. (b) Once $e_6$ is undone,
+$\phi$ keeps only the re-creation $e_5$ and drops the kill $e_4$ it depends on;
+no cooperative derivation from (a) reaches this graph. (c) The view keeps the kill
+and its causes. The spawn $e_3$, performed by $n$ before it died, now feeds
+nothing: the view drops it (dashed orange), but no rule may undo it, since $n_1$
+is dead. It is the garbage of \cref{thm:view}.}
+\label{fig:phi}
+\end{figure}
+
 
 The thesis' proof of Lemma~5.5.1 assumes that undoing a leaf does not change what
 $\phi$ keeps of the rest of the graph. \Cref{ex:phi} shows that a single undo can
@@ -1013,7 +1079,44 @@ $\bot$; $n$ is killed. The process that killed $m$ is forgotten, so undoing the
 failure of $n$ removes it, and with it the kill of $m$. Then $m$ is alive again,
 together with the fork it performed before dying. Nothing remembered that fork,
 so the view had dropped it, and it cannot get it back. Undoing a failure thus
-\emph{revives} a node whose state was lost.
+\emph{revives} a node whose state was lost (\cref{fig:revival}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+  \lanes{0/{$\bot$}, -1.3/{$n$}, -2.6/{$m$}}{10.3}
+  \node[gev]   (cn) at (1.0,0)    {$c_n$};
+  \node[gev]   (cm) at (2.1,0)    {$c_m$};
+  \node[gev]   (fn) at (3.4,-1.3) {$f_n$};
+  \node[gorph] (fm) at (2.1,-2.6) {$f_m$};
+  \node[grm]   (s)  at (4.6,-1.3) {$s$};
+  \node[gev]   (fn2) at (5.8,-1.3) {$f'_n$};
+  \node[grm]   (a)  at (5.8,-2.6) {$a$};
+  \node[grm]   (km) at (7.0,-2.6) {$k_m$};
+  \node[gev]   (s2) at (7.0,-1.3) {$s'$};
+  \node[gev]   (a2) at (8.2,0)    {$a'$};
+  \node[grm]   (kn) at (9.6,-1.3) {$k_n$};
+  \draw[gdep] (cn) -- node[glbl,pos=.75]{$\kappa_2$} (fn);
+  \draw[gdep] (cm) -- node[glbl,pos=.72]{$\kappa_3$} (fm);
+  \draw[gdep] (fn) -- node[glbl]{$\kappa_6$} (s);
+  \draw[gdep] (s) -- node[glbl]{$\kappa_8$} (a);
+  \draw[gdep] (a) -- node[glbl]{$\kappa_9$} (km);
+  \draw[gdep] (fn) to[bend left=30] node[glbl]{$\kappa_7$} (fn2);
+  \draw[gdep] (fn2) -- node[glbl]{$\kappa_{11}$} (s2);
+  \draw[gdep] (s2) -- node[glbl]{$\kappa_{13}$} (a2);
+  \draw[gdep] (fn2) to[bend right=25] node[glbl,pos=.7]{$\kappa_{12}$} (kn);
+\end{tikzpicture}
+\caption{Revival. $c_n$, $c_m$: $\bot$ creates $n$ and $m$; $f_m$: a process on $m$
+forks; $f_n$, $f'_n$: forks on $n$; $s$, $a$: a process from $n$ goes to $m$;
+$k_m$: it kills $m$; $s'$, $a'$: another process from $n$ returns to $\bot$, where it
+lives; $k_n$: $n$ is killed. Only the path $c_n, f_n, f'_n, s', a'$ is remembered.
+In red, what the rule of \cref{thm:garbage} removes when undoing $k_n$: the
+forgotten work $s$, $a$ of $n$ and its consequence $k_m$. Then $m$ is alive again,
+and with it the fork $f_m$ (dashed orange), which nobody remembers and the view had
+dropped. Recursive forgetting also removes $f_m$: it is work performed at $m_1$,
+whose kill $k_m$ is being removed.}
+\label{fig:revival}
+\end{figure}
 
 The fix is to forget the revived node's lost work too. The \emph{forgotten work}
 of $m_g$, $\F_{m_g}(\G)$ (\lean{Fgt}), is the set of edges performed at $m_g$
@@ -1064,10 +1167,10 @@ remembered processes as $\G$ (\lean{cons\_view}, \lean{rclosure\_view}). An
 ordinary step is replayed if its edge is in the view, and skipped otherwise.
 \end{proof}
 
-Garbage cannot be avoided. Take the graph of \cref{ex:phi} without the
-re-creation, and undo the arrival on $\bot$. The spawn from the dead node $n$ then
-feeds nothing. The view drops it, but no rule may remove it, because its location
-is dead. The garbage is not part of the semantics: no rule collects it, and the
+Garbage cannot be avoided (\cref{fig:phi}c). In \cref{ex:phi}, undo the
+arrival $e_6$. The spawn $e_3$, performed by $n$ before it died, then feeds
+nothing. The view drops it, but no rule may undo it alone: ordinary undo needs
+$n_1$ alive, and \rl{undo-failures} would also remove the kill $e_4$. The garbage is not part of the semantics: no rule collects it, and the
 theorem only says that what separates the two sides is work that nobody can
 observe.
 
