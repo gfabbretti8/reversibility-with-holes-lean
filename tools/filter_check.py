@@ -9,6 +9,9 @@ from functools import lru_cache
 BOT = 0
 LOCS = [0, 1, 2]          # ⊥, n, m
 MAXE = int(sys.argv[1]) if len(sys.argv) > 1 else 6
+# 'net': a message in flight is in the network and counts as alive; default: the
+# thesis' loc, which places it at its sender
+MSG_ALIVE = len(sys.argv) > 2 and sys.argv[2] == 'net'
 I0 = frozenset({('k', 0), ('k', 1), ('l', BOT, 1), ('l', 1, 0), ('l', 2, 0)})
 
 def K(i): return ('k', i)
@@ -184,6 +187,7 @@ def xi(Gidx, G): return frozenset(e for e in G if xi_keep(Gidx, e))
 
 # ---------- cooperative ----------
 def locof(G, k):
+    if MSG_ALIVE and is_msg(G, k): return None   # in the network, on no node
     for (h, t) in G:
         if k in t:
             ls = [r for r in t if r[0] == 'l']
@@ -193,8 +197,23 @@ def locof(G, k):
             return None
     return None   # initial keys: no producer (Lean LocOf also undefined)
 
+def producer(G, k):
+    for e in G:
+        if k in e[1]: return e
+    return None
+
+def is_msg(G, k):
+    # produced by spawn-c: one located process in, one key out, one location read
+    e = producer(G, k)
+    if e is None: return False
+    hk = [r for r in e[0] if iskey(r)]
+    if len(hk) == 1 and len([r for r in e[0] if r[0] == 'l']) == 1 and len(e[1]) == 1 and iskey(next(iter(e[1]))):
+        return not is_msg(G, hk[0])   # an arrival consumes a message
+    return False
+
 def remembered(G, k):
     for k2 in pcauses_from(G, k):
+        if MSG_ALIVE and is_msg(G, k2): return True
         lc = locof(G, k2)
         if lc and alive(G, *lc): return True
     return False
@@ -205,8 +224,9 @@ def keys_on(G, n, l):
 def loc_remembered(G, n, l):
     return any(remembered(G, k) for k in keys_on(G, n, l))
 
-def forgottenH(G, n, l):
-    return frozenset(e for e in G if any(iskey(k) and locof(G, k) == (n, l) and not remembered(G, k) for k in e[0]))
+def forgotten(G, n, l):
+    # the thesis' F: edges mentioning (head or tail) a forgotten key located at n_l
+    return frozenset(e for e in G if any(iskey(k) and locof(G, k) == (n, l) and not remembered(G, k) for k in e[0] | e[1]))
 
 def cons_of(G, n, i):
     c = causes_from(G, L(n, i))
@@ -223,7 +243,7 @@ def coop_steps(G):
                 n, l = r[1], r[2]
                 lmax = max([x[2] for (hh, tt) in G for x in hh | tt if x[0] == 'l' and x[1] == n] + [l])
                 if loc_remembered(G, n, l) and not any(loc_remembered(G, n, l2) for l2 in range(l + 1, lmax + 1)):
-                    res.add(((G - forgottenH(G, n, l)) - {k}) - cons_of(G, n, -l))
+                    res.add(((G - forgotten(G, n, l)) - {k}) - cons_of(G, n, -l))
     return res
 
 def phi_keep(Gidx, e, mode):

@@ -82,8 +82,9 @@ repair the semantics in three steps, each machine-checked: a rule that is sound 
 the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
 of a live process and always fires when the thesis says it should. The lemmas
-relating the semantics to the filtered view of a failed system also fail; we
-give machine-checked counterexamples. A single filter, the \emph{view}, repairs
+relating the semantics to the filtered view of a failed system also fail as
+written; we give machine-checked counterexamples. The smallest cooperative one relies
+on the thesis placing a message in flight at its sender. A single filter, the \emph{view}, repairs
 both, once the cooperative rule also forgets recursively: undoing a failure could
 otherwise revive a node whose state was lost. One argument proves both squares. The document is
 self-contained: it recalls the calculus, the three semantics and every
@@ -141,8 +142,9 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
     (\cref{sec:noncoop}).
   \item Theorem~5.7.3 (cooperative soundness) is false as stated
     (\cref{sec:counterexample}).
-  \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail: neither filter commutes
-    with its backward semantics, even allowing several steps. One filter, which
+  \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail as written: neither filter
+    commutes with its backward semantics, even allowing several steps. For
+    Lemma~5.5.1 this depends on how the thesis locates a message in flight. One filter, which
     keeps failure records and the causes of what it keeps, repairs both, with a
     cooperative rule that forgets recursively (\cref{sec:filters}).
   \item The cooperative rule can be repaired. We prove soundness for a repaired rule,
@@ -163,7 +165,7 @@ Square Property & \lean{square\_property} & proved \\
 Backward Transitions are Independent & \lean{backward\_independent} & proved \\
 Well-Foundedness & \lean{wellFounded\_bwd} & proved \\
 Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound} & proved \\
-Cooperative soundness (Thm 5.7.3) & \lean{coop\_head\_not\_sound} & \textbf{false} \\
+Cooperative soundness (Thm 5.7.3) & \lean{coop\_not\_sound} & \textbf{false} \\
 \midrule
 Undo lemma for closed edge sets & \lean{undo\_closed} & proved \\
 Soundness of the repaired rule $\Fs$ & \lean{coop\_fixed\_sound} & proved \\
@@ -172,7 +174,7 @@ Undoing a failure loses nothing remembered & \lean{undoKill\_keeps\_remembered} 
 Progress & \lean{progress} & proved \\
 \midrule
 $\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{false} \\
-$\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
+$\phi$ commutes with $\cobwd$ (Lem.~5.5.1), as written & \lean{phi\_square\_fails} & \textbf{false} \\
 The view commutes with $\ncbwd$, up to garbage (\cref{thm:view}) & \lean{view\_square\_nc} & proved \\
 The view commutes with $\cobwd$, up to garbage (\cref{thm:view}) & \lean{view\_square\_coop} & proved \\
 Recursive forgetting: sound up to garbage & \lean{coopR\_sound\_mod\_garbage} & proved \\
@@ -395,9 +397,9 @@ $e_9$ & kill on $n$ & $\kappa_5, n_1$ & $\kappa_{12}, n_{-1}$ \\
     \node[lane] at (0.15,\y) {\name};
   }
   \node[ev]   (e1) at (1.0,0)     {$e_1$};
-  \node[ev]   (e2) at (2.4,-1.3)  {$e_2$};
+  \node[rm]   (e2) at (2.4,-1.3)  {$e_2$};
   \node[rm]   (e3) at (3.8,-1.3)  {$e_3$};
-  \node[ev]   (e4) at (5.2,-1.3)  {$e_4$};
+  \node[orph] (e4) at (5.2,-1.3)  {$e_4$};
   \node[ev]   (e5) at (6.6,0)     {$e_5$};
   \node[rm]   (e6) at (8.0,-1.3)  {$e_6$};
   \node[orph] (e7) at (9.4,-2.6)  {$e_7$};
@@ -415,8 +417,8 @@ $e_9$ & kill on $n$ & $\kappa_5, n_1$ & $\kappa_{12}, n_{-1}$ \\
 \caption{The running example, one lane per location. An arrow $e\to e'$ means
 that $e'$ reads a resource produced by $e$; reads of $n_1$ produced by $e_1$ are
 omitted. In red, the edges removed by the cooperative rule when undoing the
-failure of $n_1$, with $\F$ read on heads (\cref{sec:counterexample}); dashed in
-orange, a survivor whose cause has been removed.}
+failure of $n_1$ (\cref{sec:counterexample}); dashed in orange, the survivors
+whose cause has been removed.}
 \label{fig:run}
 \end{figure}
 
@@ -617,12 +619,9 @@ $\kappa\in e^H$ and $\kappa'\in e^T$ (\lean{ProcCauses}). Then
   \kappa \text{ not remembered}\}\\
   \Cn_{n_{-\lambda}}(\G) &= \{ e\in\G \mid n_{-\lambda}\causes_\G\alpha,\ \alpha\in e^T\}
 \end{align*}
-$\F_{n_\lambda}$ is the forgotten work of $n_\lambda$. The thesis does not say whether
-$\kappa\in e$ means the head, the tail or both. We read it as $\kappa\in e^H$: $\F$
-collects the actions \emph{performed} by a forgotten process of $n_\lambda$
-(\lean{ForgottenH}). This is the reading that matches the thesis' filter $\phi$
-below; the other readings are discussed at the end of
-\cref{sec:counterexample}. $\Cn_{n_{-\lambda}}$ collects what was built on the
+$\F_{n_\lambda}$ is the forgotten work of $n_\lambda$: every edge that mentions a
+forgotten process of $n_\lambda$, in its head or in its tail (\lean{Forgotten}).
+Other readings are discussed at the end of \cref{sec:counterexample}. $\Cn_{n_{-\lambda}}$ collects what was built on the
 failure itself, such as a re-creation of $n$ (\lean{ConsOf}).
 \end{definition}
 
@@ -636,7 +635,7 @@ The cooperative semantics $\cobwd$ consists of \rl{undo-step} and
   \G \cobwd \G\setminus\big(\F_{n_\lambda}(\G)\cup\{k\}\cup\Cn_{n_{-\lambda}}(\G)\big)
 }
 \]
-(\lean{CoopBwdHead}). Undoing the failure of $n_\lambda$ brings it back, together with
+(\lean{CoopBwd}). Undoing the failure of $n_\lambda$ brings it back, together with
 the work of its processes that someone still remembers, and drops the rest.
 
 \paragraph{The filter $\phi$.} The thesis also describes which part of a graph a
@@ -644,7 +643,7 @@ cooperative system actually keeps after failures. The filter $\phi$ keeps an edg
 of $\G$ if it creates a remembered $m_\gamma$, if it is the kill of a remembered
 $n_\lambda$, or if its head contains a remembered key; every other edge is
 dropped. In particular an edge that consumed a remembered process is always
-kept, which is why we read $\F$ on heads.
+kept.
 
 The thesis then states:
 \begin{quote}
@@ -668,13 +667,14 @@ Take the running example and undo the failure $e_9$ of $n_1$.
   $\kappa_8,\kappa_9,\kappa_{10}$ sit on the dead $q_1$, and $\kappa_{11}$ on $q_{-1}$.
   Key $\kappa_5$ is forgotten too, and so is $\kappa_3$, whose descendants are those of
   $\kappa_4$ and $\kappa_5$.
-\item \emph{What is removed.} $\F_{n_1} = \{e_3, e_6, e_9\}$, performed by the
-  forgotten $\kappa_3$, $\kappa_4$ and $\kappa_5$. $\Cn_{n_{-1}}$ is empty. The fork $e_2$
-  is kept: it is performed by $\kappa_1$, which is remembered, so the past of the
-  live process $\kappa_7$ ($e_1, e_2, e_4, e_5$) is intact (\lean{e2\_kept}).
-\item \emph{What survives.} $e_7$ mentions only $\kappa_8,\kappa_9,\kappa_{10}$, all
-  located on $q_1$, not on $n_1$. So $e_7$ survives, but it reads $\kappa_8$ and $q_1$,
-  whose only producer $e_6$ is gone.
+\item \emph{What is removed.} $\F_{n_1} = \{e_2, e_3, e_6, e_9\}$: the edges that
+  mention the forgotten $\kappa_3$, $\kappa_4$ or $\kappa_5$. The fork $e_2$ is caught
+  because its tail contains $\kappa_3$. $\Cn_{n_{-1}}$ is empty.
+\item \emph{What survives.} Two edges lose a cause. The spawn $e_4$ reads $\kappa_2$,
+  which only $e_2$ produced, so the past of the live process $\kappa_7$ is broken.
+  And $e_7$ mentions only $\kappa_8,\kappa_9,\kappa_{10}$, all located on $q_1$, not
+  on $n_1$, so it survives, but it reads $\kappa_8$ and $q_1$, whose only producer
+  $e_6$ is gone.
 \end{enumerate}
 \end{example}
 
@@ -684,7 +684,7 @@ is \emph{head-closed}: everything an edge reads is initial or produced by an edg
 (\lean{complete\_reach\_headClosed}). The graph left by the cooperative step is not
 head-closed.
 
-\begin{theorem}[\lean{Counterexample.coop\_head\_not\_sound}]
+\begin{theorem}[\lean{Counterexample.coop\_not\_sound}]
 There exist a reachable graph $\G$ and a cooperative step $\G\cobwd\G'$ such that
 $\G\not\cpbwd^*\G'$.
 \end{theorem}
@@ -698,25 +698,25 @@ $e$ ``a leaf''. But $e$ is a leaf \emph{of $\F$}, while \rl{undo-step-complete}
 needs a leaf \emph{of the whole graph}. In \cref{ex:counter}, $e_6$ is maximal in
 $\F_{n_1}$, but $e_7$ depends on it from outside $\F_{n_1}$.
 
-\paragraph{Readings of ``$k\in e$''.} Taken literally, the definition of $\F$
-leaves open whether $k\in e$ means head, tail or both. The other readings are
-worse: they also catch $e_2$, because its tail contains the forgotten $\kappa_3$.
-Removing $e_2$ is wrong, since $e_4$, and through it the live $\kappa_7$, depends on
-$\kappa_2$, which $e_2$ produced. Every reading leaves an orphan:
+\paragraph{Readings of ``$k\in e$''.} We read $k\in e$ literally, as head or tail.
+Restricting $\F$ to heads, the actions \emph{performed} by forgotten processes,
+spares $e_2$ and the past of $\kappa_7$, but still orphans $e_7$. Every reading
+leaves an orphan:
 \begin{center}
 \small
 \begin{tabular}{@{}lll@{}}
 \toprule
 Reading & $\F_{n_1}$ & Orphaned survivor \\
 \midrule
-head only (this paper) & $e_3, e_6, e_9$ & $e_7$ (no $e_6$) \\
-head $\cup$ tail & $e_2, e_3, e_6, e_9$ & $e_7$ (no $e_6$), $e_4$ (no $e_2$) \\
+head $\cup$ tail (thesis) & $e_2, e_3, e_6, e_9$ & $e_7$ (no $e_6$), $e_4$ (no $e_2$) \\
+head only & $e_3, e_6, e_9$ & $e_7$ (no $e_6$) \\
 tail only & $e_2, e_3, e_9$ & $e_4$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-Lean checks the head reading (\lean{coop\_head\_not\_sound}) and the
-head~$\cup$~tail reading (\lean{coop\_not\_sound}).
+Lean checks both the literal reading, in \lean{coop\_not\_sound}, and the head
+reading, in \lean{coop\_head\_not\_sound}. The repairs below start from the head reading,
+which never removes the past of a remembered process.
 
 %======================================================================
 \section{Repairing the cooperative semantics}
@@ -739,7 +739,7 @@ key located at $n_\lambda$: the actions \emph{performed} by forgotten processes
 kill $k$ that is closed in the sense of the undo lemma (\lean{ForgottenStar}).
 \end{definition}
 
-As in \cref{ex:counter}, $e_2$ is kept. The closure adds $e_7$ and $e_8$, the work
+Unlike the literal $\F$, this keeps $e_2$. The closure adds $e_7$ and $e_8$, the work
 done on $q$ (\lean{fixed\_removes\_q}), and it contains
 $\Cn_{n_{-\lambda}}(\G)$ (\lean{consOf\_subset\_forgottenStar}).
 
@@ -914,8 +914,9 @@ If $\G\cobwd\G_1$ then $\phi(\G)\cobwd\phi(\G_1)$.
 
 The thesis states these as commuting squares. Before formalizing them we
 enumerated the reachable graphs of the calculus over three locations (144\,068
-graphs up to five edges) and tested both squares (\lean{tools/filter\_check.py}). Both fail, even when the
-bottom arrow may be any number of steps. Lean confirms the smallest
+graphs up to five edges) and tested both squares (\lean{tools/filter\_check.py}),
+with the thesis' rules read literally. Both fail, even when the bottom arrow may
+be any number of steps: $\xi$ already on three edges, $\phi$ on six. Lean confirms the smallest
 counterexamples (\lean{Filters.lean}).
 
 \begin{example}[$\xi$ forgets a failure that the full graph restores]
@@ -1035,6 +1036,19 @@ re-creation) this only means that the square needs several steps. With the
 re-creation, $\phi$ itself produces a graph that is not head-closed: it keeps an
 edge and drops its cause, the same defect as in the counterexample to
 Theorem~5.7.3.
+
+\paragraph{Messages in flight.} \Cref{ex:phi} depends on where the thesis places
+a message. The spawn $e_3$ reads $n_1$, so $loc(\kappa_5,\G)=n_1$: a message in
+flight sits at its sender, and dies with it. In $\G_1$ the message $\kappa_5$ is
+still travelling, yet it counts as dead, and this is why nothing of $n_1$ is
+remembered. If a message in flight counted as alive (it is in the network, not
+on $n$), then $\kappa_3$, $\kappa_2$ and $\kappa_0$ would stay remembered,
+$\phi(\G_1)=\G_1$, and the square would close. With that reading, and the literal
+rule, the search finds no counterexample on runs of up to five edges, but it
+finds some on six. We have not yet analysed them: the checker recognises a
+message in flight only by its shape, so it may count a local step as a message.
+Lemma~5.5.1 fails for the definitions as written; whether it survives a better
+placement of messages is open.
 
 \paragraph{What this means.} Both filters can keep an edge while dropping what it
 read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ keeps

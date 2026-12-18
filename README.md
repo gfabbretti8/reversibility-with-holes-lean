@@ -27,14 +27,14 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Backward Transitions are Independent (5.7.3) | `backward_independent` | ✅ proved |
 | Well-Foundedness (5.7.4) | `wellFounded_bwd` | ✅ proved |
 | **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound` | ✅ proved |
-| **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_head_not_sound` | ❌ **false as stated**: counterexample |
+| **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
 | Undoing a failure **loses nothing remembered** | `undoKill_keeps_remembered` | ✅ proved |
 | **Progress**: the rule fires whenever the thesis' conditions hold | `progress` | ✅ proved |
 | **Filter `ξ` commutes with `⇝nc` (Lemma 5.4.1)** | `XiCounterexample.xi_square_fails` | ❌ **false**, even with many steps |
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
-| **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
+| **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false as written** (relies on a message in flight being located at its sender) |
 | Repaired filter with the rule of `CooperativeGC` | `tools/view_check.py` | ❌ false (revival, 11 edges) |
 | Recursive forgetting: sound up to garbage, removes nothing remembered, progress | `coopR_sound_mod_garbage`, `coopR_quiet`, `coopR_progress` | ✅ proved |
 | **The view commutes with `⇝nc`**, up to garbage | `view_square_nc` | ✅ proved |
@@ -65,13 +65,12 @@ disappeared, so no sequence of complete backward steps can reach it
 
 Every edge of the counterexample is an instance of a concrete `sDπFR` rule.
 
-We read "`k ∈ e`" in the definition of `𝓕` as `k ∈ e^H`: `𝓕` collects the actions
-*performed* by forgotten processes, as in the filter `φ`. Under this reading the
-fork `e2` is kept, because its process `κ1` is remembered, so the past of the
-live process on `⊥` is intact (`e2_kept`). The orphan `e7` remains
-(`coop_head_not_sound`). The literal head ∪ tail reading also removes `e2`,
-whose tail holds the forgotten `κ3`, and orphans `e4` as well
-(`coop_not_sound`); the tail-only reading orphans `e4`.
+We read "`k ∈ e`" in the definition of `𝓕` literally, as head or tail
+(`CoopBwd`). Then `𝓕` also removes the fork `e2`, whose tail holds the forgotten
+`κ3`, and orphans `e4` as well as `e7` (`coop_not_sound`). Reading `𝓕` on heads
+(the actions *performed* by forgotten processes) keeps `e2` and the past of the
+live process on `⊥` (`e2_kept`), but `e7` is still orphaned
+(`coop_head_not_sound`). The repairs below start from the head reading.
 
 ### The repaired cooperative rule
 
@@ -171,7 +170,15 @@ formalized the smallest counterexamples
   descendant of `n₁`'s processes, so `φ(Ψ₁)` is just the re-creation: it reads
   `n₋₁` but its producer, the kill, is dropped. Removing the kill cooperatively
   also removes the re-creation, so no derivation reaches `φ(Ψ₁)`
-  (`phi_square_fails`).
+  (`phi_square_fails`, for the thesis' rule read literally).
+
+  This relies on the thesis' `loc`, which places a message in flight at its
+  sender: once `n` is dead, the travelling message counts as dead too. If a
+  message in flight counts as alive, `φ(Ψ₁) = Ψ₁` and the square closes; with
+  that reading and the literal rule, `tools/filter_check.py 5 net` finds no
+  counterexample up to five edges, but a search on six edges finds some, not
+  yet analysed (the checker spots messages by shape only). Lemma 5.5.1 fails as
+  written; whether it survives a better placement of messages is open.
 
 Both filters can keep an edge while dropping what it read.
 
@@ -218,6 +225,9 @@ repair both lemmas.
   Lanese, Phillips and Ulidowski (FoSSaCS 2020) and is not re-proved here.
 
 ## Layout
+
+`CONCORDANCE.md` maps each thesis definition to its Lean counterpart and marks
+every divergence.
 
 ```
 RevHoles/Graph.lean           resources, causal hypergraphs, forward/backward rules, invariants

@@ -1,0 +1,85 @@
+# Concordance: thesis Chapter 5 ↔ Lean
+
+Each entry puts a thesis definition (file and line in `~/phd/manuscript/chapter5/`)
+next to the Lean definition that formalizes it, with a verdict:
+
+- **=** same definition, up to notation;
+- **≈** same on reachable graphs, argued below but **not proved in Lean**;
+- **!** a reading or choice of ours: check that you accept it;
+- **✗** dropped from the model.
+
+The Lean kernel checks the proofs. It does not check this table. If an entry
+marked ! or ≈ is wrong, the theorems that use it may say nothing about the
+thesis.
+
+## A. Graphs and causality
+
+| # | Thesis | Lean | | Notes |
+|---|---|---|---|---|
+| 1 | Hyperedge `H → T`, `H ∩ T = ∅` (`fwd-rev.tex:44`) | `Edge`, `Graph = Finset Edge` (`Graph.lean:40`); `Inv.no_self` | = | Resources are `key κ` and `loc n λ` (`Res`, `Graph.lean:34`). |
+| 2 | Causality `≺_Ψ` (`fwd-rev.tex:79`, Fig. "Resources Causality Relation") | `Causes` = `TransGen Step1` (`Graph.lean:52`) | = | |
+| 3 | Process causality `≺p` (`cooperative.tex:31`) | `ProcCauses` (`Cooperative.lean:37`) | = | Lean also requires both ends to be keys; the thesis rule is stated over keys `κ`. |
+| 4 | `keys(Ψ)` (`fwd-rev.tex:133`) | none | ✗ | Only used in configuration premises (see 5). |
+
+## B. States
+
+| # | Thesis | Lean | | Notes |
+|---|---|---|---|---|
+| 5 | A system is a graph, a configuration and restrictions: `Ψ ▷ κ:L`, `νu.S` (`fwd-rev.tex:145`) | the graph alone | **!** | No processes, no structural congruence, no restriction. The premises `keys(e^T) = κ` of the backward rules are dropped. Justification: `fwd-step` keeps `κ:L` in the configuration, so on reachable systems the processes named by a graph's tails are always present, and each backward rule's effect on the configuration is determined by the edges it removes. Not proved in Lean. Every statement `S ⇝ S'` is read as `Ψ ⇝ Ψ'`. |
+| 6 | `Σ(Ψ)` (`fwd-rev.tex:140`) and `Σ ⊢ n_λ : alive` (`calculus.tex:168`); the graph-level `alive`/`dead` are commented out (`fwd-rev.tex:100`) | `Alive` (`Graph.lean:70`): `0 < λ`, initial or produced, not killed; dead = `Killed` (`Graph.lean:59`) | **≈ !** | Two gaps. (a) `Σ` reads only tails, so the root location `⊥` never appears in `Σ` and is literally not alive; Lean counts initial locations (`I`) as alive, as the thesis evidently intends. (b) `Σ` says "no later `n_λ'` caused by `n_λ`"; Lean says "not killed". The two agree because `create-s` only recreates a dead location. |
+| 7 | Well-formed and reachable systems (`fwd-rev.tex:256`, `281`) | `Reachable` (`Graph.lean:91`) from `∅`, with initial resources `I`; `Inv` (`Graph.lean:154`) | = | Uniqueness of producers is `Inv.unique`. "Untraced processes live on `⊥`" is the choice of `I`. |
+
+## C. Forward semantics
+
+| # | Thesis | Lean | | Notes |
+|---|---|---|---|---|
+| 8 | `fwd-step` (`fwd-rev.tex:174`) over the rules of `calculus.tex:192–270` | Two levels: `ValidStep` / `Reachable` (`Graph.lean:81`), and `Shape` + `ReadsNoDead` / `CReachable` (`Progress.lean:32–55`) or `Run` (`Unified.lean`) | **!** | `ValidStep` is **wider** than the thesis: it does not require consumed keys to be active, and it allows any edge shape. Where it matters, the counterexamples are also checked at the strict level: `Counterexample.creachable` (`Counterexample.lean:356`), `XiCounterexample.run`, `PhiCounterexample.run` (`UnifiedExample.lean:35, 50`). |
+| 8a | `msg`, `bang`, `new`, `fork`, `spawn-c`, `create-f` | `Shape.onLoc` | = | Read `n_λ` and some keys; write keys. |
+| 8b | `spawn-f` (no premise) | `Shape.spawnF` | = | A spawn may fail even when the target is alive, as in the thesis. |
+| 8c | `spawn-s` | `Shape.spawnS` | = | |
+| 8d | `kill` | `Shape.kill`; `ReadsNoDead` | = | The process `0` left by a kill never reduces. |
+| 8e | `create-s`: premises `Σ ⊢ m : dead`, `Σ(m) = −γ` | `Shape.create` with `0 ≤ γ`, reading `m_{−γ}` | **!** | For a never-created `m`, `Σ(m) = 0`, which is literally not dead, so the rule as written can only recreate. The text says "(re)created" (`calculus.tex:54`), so Lean allows `γ = 0`: the new location reads `m_0`, an initial resource. Examples 27 and 28 create fresh locations this way. |
+
+## D. Backward semantics
+
+| # | Thesis | Lean | | Notes |
+|---|---|---|---|---|
+| 9 | `undo-step` (`fwd-rev.tex:300`) | `NCBwd.undoStep`, `CoopBwd.undoStep`: `CanUndo ∧ ¬IsKill` | = | Premise `keys(e^T) = κ` dropped (see 5). |
+| 10 | `undo-step-complete` (`properties.tex:29`) | `CanUndo`, `CompleteBwd` (`Graph.lean:98`) | = | |
+| 11 | `𝒞(Ψ)` (`noncooperative.tex:142`) | `Cons` (`Graph.lean:109`) | = | Dead = killed. Includes the kill edge itself. |
+| 12 | `undo-failures` (`noncooperative.tex:105`) | `NCBwd.undoFailures` | = | |
+| 13 | `loc(κ, Ψ)` (`cooperative.tex:19`) | `LocOf` (`Cooperative.lean:40`) | **!** | When both clauses apply (in `create-s`, `n_λ` is in the head and `m_γ` in the tail), Lean gives the tail priority; otherwise `loc` would not be a function, as the thesis says it is (`cooperative.tex:29`). Undefined in both for initial keys and for the output of `spawn-f`. **A message in flight (the output of `spawn-c`) is located at its sender.** This is literal, and the φ counterexample depends on it (see 19). |
+| 14 | `κ : remembered`, `n_λ : remembered` (`cooperative.tex:59–63`) | `Remembered`, `LocRemembered` (`Cooperative.lean:47–52`) | = | `≺p` is strict, so an alive process with no descendants is not itself remembered. This is literal. |
+| 15 | `𝒞_{n_λ}(Ψ)` (`cooperative.tex:171`) | `ConsOf` (`Cooperative.lean:61`) | = | |
+| 16 | `𝓕_{n_λ}(Ψ)`, "`k ∈ e`" (`cooperative.tex:173`) | `Forgotten` (`Cooperative.lean:56`): head ∪ tail | = | Literal reading. The head-only `ForgottenH` (`CooperativeFixed.lean`) is ours and is used only by the repairs. |
+| 17 | `undo-kill-cooperative` (`cooperative.tex:128`) | `CoopBwd.undoKill` (`Cooperative.lean:65`) | = | "`n_λ` dead" is the presence of its kill edge `k`. The removed `⟨n_λ ↠ n_{−λ}⟩` is `k` (the thesis omits its keys). Keys premise dropped (see 5). |
+
+## E. Filters
+
+| # | Thesis | Lean | | Notes |
+|---|---|---|---|---|
+| 18 | `ξ` (`noncooperative.tex:17`) | `XiKeep`, `Xi` (`Filters.lean:51`) | **!** | The second clause says `e^H ∩ e^T`. No edge has a location in both, so read literally the clause drops every edge that is not a kept kill. Lean reads it as `e^H ∪ e^T` (an edge is kept if it mentions an alive location). **The counterexample works under both readings.** Clauses are read in order; Lean's disjunction is equivalent here. The configuration part is dropped (see 5). |
+| 19 | `φ` (`cooperative.tex:72`) | `PhiKeep`, `Phi` (`Filters.lean:63`) | **! ≈** | (a) Guards that fail fall through to the next clause, so an edge is kept if any clause applies. (b) The creation clause is matched by "writes some `m_γ` with `γ > 0`" rather than by the exact pattern; only `create-s` does that on reachable graphs. The thesis pattern writes `m_{−γ} ↠ m_γ` where `create-s` gives `m_{γ+1}`; Lean follows `create-s`. (c) As in the thesis, the filter is indexed by the unfiltered graph (`Phi I G G`). |
+
+## F. Statements
+
+| # | Thesis | Lean | Result |
+|---|---|---|---|
+| 20 | Causal consistency of `⇝cp` (`properties.tex:147`; loop lemma, SP, BTI, WF at 98–137) | `loop_lemma`, `square_property`, `backward_independent`, `wellFounded_bwd` (`Complete.lean`) | proved |
+| 21 | Soundness of `⇝nc`, Thm 5.7.2 (`properties.tex:158`) | `nc_sound` (`NonCooperative.lean:57`) | proved |
+| 22 | Soundness of `⇝co`, Thm 5.7.3 (`properties.tex:166`) | `coop_not_sound` (`Counterexample.lean:216`) | false. Uses 5, 6, 8e, 13, 14, 16, 17. |
+| 23 | Lemma 5.4.1, `ξ` square (`noncooperative.tex:148`) | `xi_square_fails` (`Filters.lean:179`) | false, even with `⇝*` at the bottom. Uses 5, 6, 8e, 18. |
+| 24 | Lemma 5.5.1, `φ` square (`cooperative.tex:193`) | `phi_square_fails` (`Filters.lean:456`) | false as written, even with `⇝*`. Uses 5, 6, 8e, 13, 14, 16, 19. Depends on 13: if messages in flight count as alive, Example 28 no longer fails. |
+
+## G. What this table cannot settle
+
+- **Entry 5** is the largest abstraction. A reviewer who rejects it should
+  re-check the counterexamples with configurations added. They are small enough
+  to do by hand: 3, 6 and 9 edges.
+- **The ≈ entries (6, 19b)** are informal arguments. They could be made
+  theorems: `Alive ↔ Σ`-alive on `CReachable` graphs.
+- **The search results** (`tools/`) are bounded and rely on untested Python.
+  They are hints, not evidence on a par with the Lean results.
+- **The repairs** (`CooperativeFixed`, `CooperativeGC`, `Unified`) formalize
+  our own rules, not the thesis. Whether they capture the intent of cooperative
+  rollback is a judgement call, not a formal question.

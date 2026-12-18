@@ -25,8 +25,11 @@ development, and show:
   of the appendix (coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))`) fail on the same
   three-edge graph.
 * `φ`: the square of Lemma 5.5.1 fails as well, even with any number of steps at
-  the bottom (`PhiCounterexample.phi_square_fails`). Here the filtered graph
-  `φ(Ψ₁)` reads a failure record it has dropped.
+  the bottom (`PhiCounterexample.phi_square_fails`), for the thesis' rule
+  `undo-kill-cooperative` read literally (`CoopBwd`: `k ∈ e` is head or tail).
+  Here the filtered graph `φ(Ψ₁)` reads a failure record it has dropped.
+  The counterexample relies on the thesis' `loc`, which places a message in
+  flight at its sender: when the sender dies, the message counts as dead.
 
 Both counterexamples were found by enumerating small reachable graphs
 (`tools/filter_check.py`).
@@ -82,7 +85,7 @@ lemma NCBwd.star_subset {G G' : Graph} (h : Relation.ReflTransGen (NCBwd I) G G'
   | refl => exact le_rfl
   | tail _ h ih => exact (NCBwd.subset h).trans ih
 
-lemma CoopBwdHead.subset {G G' : Graph} (h : CoopBwdHead I G G') : G' ⊆ G := by
+lemma CoopBwd.subset {G G' : Graph} (h : CoopBwd I G G') : G' ⊆ G := by
   cases h with
   | undoStep _ _ => exact Finset.erase_subset _ _
   | undoKill _ _ _ _ _ _ =>
@@ -239,7 +242,11 @@ Undoing the arrival `e6` removes the only live descendant of `n₁`'s processes:
 in `Ψ₁ = Ψ \ {e6}` only κ1 is remembered, and `φ(Ψ₁) = {e5}`. This graph reads
 `n₋₁` without its producer `e4`. A cooperative derivation can only remove the
 kill `e4` by `undo-kill-cooperative`, which also removes its consequence `e5`.
-So no derivation, of any length, goes from `φ(Ψ)` to `φ(Ψ₁)`. -/
+So no derivation, of any length, goes from `φ(Ψ)` to `φ(Ψ₁)`.
+
+The argument uses `loc(κ5) = n₁`: the thesis' `loc` places the message κ5, still
+in flight in `Ψ₁`, at its sender. If a message in flight counted as alive, κ3,
+κ2 and κ0 would stay remembered and `φ(Ψ₁) = Ψ₁`. -/
 
 namespace PhiCounterexample
 
@@ -271,10 +278,10 @@ theorem reachable : Reachable I G := by
     rwa [show insert e5 (insert e4 (insert e3 (insert e2 {e1}))) = G1 by decide] at h5
   exact Reachable.step h5' (by valid_step)
 
-theorem step : CoopBwdHead I G G1 := by
+theorem step : CoopBwd I G G1 := by
   have h : G.erase e6 = G1 := by decide
   rw [← h]
-  refine CoopBwdHead.undoStep ⟨by decide, readLocsAlive_of_check _ (by decide), ?_⟩ ?_
+  refine CoopBwd.undoStep ⟨by decide, readLocsAlive_of_check _ (by decide), ?_⟩ ?_
   · intro a ha b hab
     obtain ⟨c, k, hk, hak, -⟩ := hab.exists_step1
     have : ∀ k ∈ G, ∀ a ∈ e6.tail, a ∉ k.head := by decide
@@ -425,13 +432,13 @@ theorem phi_G1 : Phi I G1 G1 = {e5} := by
 lemma e4_isKill : IsKill e4 := ⟨1, 1, by decide, by decide, by decide⟩
 
 /-- Along any cooperative derivation from `Ψ`, `e5` is present only if `e4` is. -/
-lemma invariant {H : Graph} (h : Relation.ReflTransGen (CoopBwdHead I) G H) :
+lemma invariant {H : Graph} (h : Relation.ReflTransGen (CoopBwd I) G H) :
     H ⊆ G ∧ (e5 ∈ H → e4 ∈ H) := by
   induction h with
   | refl => exact ⟨le_rfl, fun _ => by decide⟩
   | tail _ hs ih =>
     obtain ⟨hsub, hinv⟩ := ih
-    refine ⟨(CoopBwdHead.subset hs).trans hsub, ?_⟩
+    refine ⟨(CoopBwd.subset hs).trans hsub, ?_⟩
     cases hs with
     | undoStep _ hnk =>
       intro h5
@@ -447,8 +454,8 @@ lemma invariant {H : Graph} (h : Relation.ReflTransGen (CoopBwdHead I) G H) :
 
 /-- **The `φ` square fails**, even with any number of steps at the bottom. -/
 theorem phi_square_fails :
-    Reachable I G ∧ CoopBwdHead I G G1 ∧
-      ¬ Relation.ReflTransGen (CoopBwdHead I) (Phi I G G) (Phi I G1 G1) := by
+    Reachable I G ∧ CoopBwd I G G1 ∧
+      ¬ Relation.ReflTransGen (CoopBwd I) (Phi I G G) (Phi I G1 G1) := by
   refine ⟨reachable, step, fun h => ?_⟩
   rw [phi_G, phi_G1] at h
   have := (invariant h).2 (by decide)
