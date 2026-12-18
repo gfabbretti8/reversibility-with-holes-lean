@@ -54,17 +54,17 @@ If `n_λ` created another location `q` that later died, the creation edge is
 removed. The edges that later ran on `q` are not removed, because their keys
 are located on `q`. The resulting graph contains an edge whose cause has
 disappeared, so no sequence of complete backward steps can reach it
-(`Counterexample.lean`, 10 edges, checked by `decide`).
+(`Counterexample.lean`, 9 edges, checked by `decide`).
 
 Every edge of the counterexample is an instance of a concrete `sDπFR` rule.
 
 We read "`k ∈ e`" in the definition of `𝓕` as `k ∈ e^H`: `𝓕` collects the actions
 *performed* by forgotten processes, as in the filter `φ`. Under this reading the
-fork `e3` is kept, because its process `κ2` is remembered, so the past of the
-live process on `m` is intact (`e3_kept`). The orphan `e8` remains
-(`coop_head_not_sound`). The literal head ∪ tail reading also removes `e3`,
-whose tail holds the forgotten `κ5`, and orphans `e5` as well
-(`coop_not_sound`); the tail-only reading orphans `e5`.
+fork `e2` is kept, because its process `κ1` is remembered, so the past of the
+live process on `⊥` is intact (`e2_kept`). The orphan `e7` remains
+(`coop_head_not_sound`). The literal head ∪ tail reading also removes `e2`,
+whose tail holds the forgotten `κ3`, and orphans `e4` as well
+(`coop_not_sound`); the tail-only reading orphans `e4`.
 
 ### The repaired cooperative rule
 
@@ -126,7 +126,7 @@ of the garbage, produced nothing remembered. Each process with an alive
 descendant keeps the edge that created it. Removing an edge that *consumed* a
 remembered process is harmless: it hands the process back.
 
-The premises are not vacuous: the rule applies to the 10-edge example
+The premises are not vacuous: the rule applies to the 9-edge example
 (`Counterexample.gc_step`).
 
 ### Progress
@@ -142,7 +142,7 @@ remembered by some later incarnation (`trail_later`).
 
 So the refined rule fires whenever the thesis' rule does, with "remembered"
 taken over full causality. The converse (quietness implies that no later
-incarnation is remembered) is expected but not proved. The 10-edge example is built by concrete steps
+incarnation is remembered) is expected but not proved. The 9-edge example is built by concrete steps
 (`Counterexample.creachable`).
 
 ## Modelling choices

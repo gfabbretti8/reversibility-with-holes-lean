@@ -65,7 +65,7 @@ report on a mechanization of that chapter in Lean~4 and Mathlib~\cite{repo}. The
 axioms of causal consistency for the complete semantics and the soundness of the
 non-cooperative semantics are confirmed, although the latter's paper proof has a
 gap. The soundness of the cooperative semantics, however, is \emph{false} as
-stated: we give a ten-edge counterexample, checked by the proof assistant, in which
+stated: we give a nine-edge counterexample, checked by the proof assistant, in which
 the cooperative rule leaves behind an action whose cause it erased. We then
 repair the semantics in three steps, each machine-checked: a rule that is sound on
 the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
@@ -220,14 +220,16 @@ process $\kappa'$ left by a kill is $\mathbf{0}$ and never acts.}
 %----------------------------------------------------------------------
 
 We use a single run throughout. Locations are $\bot$ (alive from the start),
-$m$, $n$ and $q$ (initially non-existent). On $\bot$ run two processes:
+$n$ and $q$ (initially non-existent). On $\bot$ runs
 \[
-  \mathtt{create}(m, \mathbf 0) \qquad
   \mathtt{create}(n, P), \quad
-  P = \mathtt{spawn}(m, R) \mid \big(\mathtt{create}(q, \mathtt{kill}\mid\mathbf 0) \mid \mathtt{kill}\big).
+  P = \mathtt{spawn}(\bot, R) \mid \big(\mathtt{create}(q, \mathtt{kill}\mid\mathbf 0) \mid \mathtt{kill}\big).
 \]
-Location $n$ sends a process to $m$, creates $q$, and both $q$ and $n$ are then
-killed. The ten forward steps produce the graph of \cref{tab:run}, drawn in
+Location $n$ sends a process $R$ back to $\bot$, where it stays alive, creates
+$q$, and both $q$ and $n$ are then killed. The process sent to $\bot$ is what
+makes $n$ \emph{remembered}, a premise of the rule under study: it is a live
+descendant of a process of $n$, on a location other than the dead $n$. The nine
+forward steps produce the graph of \cref{tab:run}, drawn in
 \cref{fig:run}.
 
 \begin{table}[t]
@@ -237,16 +239,15 @@ killed. The ten forward steps produce the graph of \cref{tab:run}, drawn in
 \toprule
 Edge & Rule & Head & Tail \\
 \midrule
-$e_1$ & create-s: $\bot$ creates $m$ & $\kappa_1, \bot_1, m_0$ & $\kappa_{10}, m_1$ \\
-$e_2$ & create-s: $\bot$ creates $n$ & $\kappa_0, \bot_1, n_0$ & $\kappa_2, n_1$ \\
-$e_3$ & fork on $n$ & $\kappa_2, n_1$ & $\kappa_3, \kappa_5$ \\
-$e_4$ & fork on $n$ & $\kappa_5, n_1$ & $\kappa_4, \kappa_6$ \\
-$e_5$ & spawn-c on $n$ & $\kappa_3, n_1$ & $\kappa_7$ \\
-$e_6$ & spawn-s into $m$ & $\kappa_7, m_1$ & $\kappa_8$ \\
-$e_7$ & create-s: $n$ creates $q$ & $\kappa_4, n_1, q_0$ & $\kappa_9, q_1$ \\
-$e_8$ & fork on $q$ & $\kappa_9, q_1$ & $\kappa_{11}, \kappa_{12}$ \\
-$e_9$ & kill on $q$ & $\kappa_{11}, q_1$ & $\kappa_{13}, q_{-1}$ \\
-$e_{10}$ & kill on $n$ & $\kappa_6, n_1$ & $\kappa_{14}, n_{-1}$ \\
+$e_1$ & create-s: $\bot$ creates $n$ & $\kappa_0, \bot_1, n_0$ & $\kappa_1, n_1$ \\
+$e_2$ & fork on $n$ & $\kappa_1, n_1$ & $\kappa_2, \kappa_3$ \\
+$e_3$ & fork on $n$ & $\kappa_3, n_1$ & $\kappa_4, \kappa_5$ \\
+$e_4$ & spawn-c on $n$ & $\kappa_2, n_1$ & $\kappa_6$ \\
+$e_5$ & spawn-s into $\bot$ & $\kappa_6, \bot_1$ & $\kappa_7$ \\
+$e_6$ & create-s: $n$ creates $q$ & $\kappa_4, n_1, q_0$ & $\kappa_8, q_1$ \\
+$e_7$ & fork on $q$ & $\kappa_8, q_1$ & $\kappa_9, \kappa_{10}$ \\
+$e_8$ & kill on $q$ & $\kappa_9, q_1$ & $\kappa_{11}, q_{-1}$ \\
+$e_9$ & kill on $n$ & $\kappa_5, n_1$ & $\kappa_{12}, n_{-1}$ \\
 \bottomrule
 \end{tabular}
 \caption{The running example. Lean checks that each edge is a valid forward step
@@ -265,32 +266,30 @@ $e_{10}$ & kill on $n$ & $\kappa_6, n_1$ & $\kappa_{14}, n_{-1}$ \\
   lbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
   lane/.style={font=\small\itshape, anchor=east}]
   % lanes
-  \foreach \y/\name in {0/{$\bot$}, -1.3/{$m$}, -2.6/{$n$}, -3.9/{$q$}} {
-    \draw[gray!40] (0.2,\y) -- (13.6,\y);
+  \foreach \y/\name in {0/{$\bot$}, -1.3/{$n$}, -2.6/{$q$}} {
+    \draw[gray!40] (0.2,\y) -- (13.2,\y);
     \node[lane] at (0.15,\y) {\name};
   }
-  \node[ev]   (e1)  at (1.0,0)    {$e_1$};
-  \node[ev]   (e2)  at (2.2,0)    {$e_2$};
-  \node[ev]   (e3)  at (3.4,-2.6) {$e_3$};
-  \node[rm]   (e4)  at (4.8,-2.6) {$e_4$};
-  \node[ev]   (e5)  at (6.2,-2.6) {$e_5$};
-  \node[ev]   (e6)  at (7.6,-1.3) {$e_6$};
-  \node[rm]   (e7)  at (9.0,-2.6) {$e_7$};
-  \node[orph] (e8)  at (10.4,-3.9){$e_8$};
-  \node[ev]   (e9)  at (11.8,-3.9){$e_9$};
-  \node[rm]   (e10) at (13.0,-2.6){$e_{10}$};
-  \draw[dep] (e1) to[bend right=10] node[lbl,pos=.6]{$m_1$} (e6);
-  \draw[dep] (e2) -- node[lbl]{$\kappa_2$} (e3);
-  \draw[dep] (e3) -- node[lbl]{$\kappa_5$} (e4);
-  \draw[dep] (e3) to[bend right=35] node[lbl]{$\kappa_3$} (e5);
-  \draw[dep] (e5) -- node[lbl]{$\kappa_7$} (e6);
-  \draw[dep] (e4) to[bend left=30] node[lbl]{$\kappa_4$} (e7);
-  \draw[dep] (e4.south) .. controls (7,-3.35) and (12,-3.35) .. node[lbl,pos=.75]{$\kappa_6$} (e10.south);
-  \draw[dep] (e7) -- node[lbl]{$\kappa_9,q_1$} (e8);
-  \draw[dep] (e8) -- node[lbl]{$\kappa_{11}$} (e9);
+  \node[ev]   (e1) at (1.0,0)     {$e_1$};
+  \node[ev]   (e2) at (2.4,-1.3)  {$e_2$};
+  \node[rm]   (e3) at (3.8,-1.3)  {$e_3$};
+  \node[ev]   (e4) at (5.2,-1.3)  {$e_4$};
+  \node[ev]   (e5) at (6.6,0)     {$e_5$};
+  \node[rm]   (e6) at (8.0,-1.3)  {$e_6$};
+  \node[orph] (e7) at (9.4,-2.6)  {$e_7$};
+  \node[ev]   (e8) at (10.8,-2.6) {$e_8$};
+  \node[rm]   (e9) at (12.4,-1.3) {$e_9$};
+  \draw[dep] (e1) -- node[lbl]{$\kappa_1$} (e2);
+  \draw[dep] (e2) -- node[lbl]{$\kappa_3$} (e3);
+  \draw[dep] (e2) to[bend right=35] node[lbl]{$\kappa_2$} (e4);
+  \draw[dep] (e4) -- node[lbl]{$\kappa_6$} (e5);
+  \draw[dep] (e3) to[bend left=30] node[lbl]{$\kappa_4$} (e6);
+  \draw[dep] (e3.south) .. controls (6,-2.05) and (11.5,-2.05) .. node[lbl,pos=.8]{$\kappa_5$} (e9.south);
+  \draw[dep] (e6) -- node[lbl]{$\kappa_8,q_1$} (e7);
+  \draw[dep] (e7) -- node[lbl]{$\kappa_9$} (e8);
 \end{tikzpicture}
 \caption{The running example, one lane per location. An arrow $e\to e'$ means
-that $e'$ reads a resource produced by $e$; reads of $n_1$ produced by $e_2$ are
+that $e'$ reads a resource produced by $e$; reads of $n_1$ produced by $e_1$ are
 omitted. In red, the edges removed by the cooperative rule when undoing the
 failure of $n_1$, with $\F$ read on heads (\cref{sec:counterexample}); dashed in
 orange, a survivor whose cause has been removed.}
@@ -352,8 +351,8 @@ $\Cn(\G\setminus\{e\}) = \Cn(\G)\setminus\{e\}$, which fails when $e$ is a kill.
 
 \begin{example}[The induction does not go through]
 \label{ex:gap}
-Let $\G$ contain $e_2$ (creation of $n_1$), a fork $f = \edge{\kappa_2, n_1}{\kappa_3,\kappa_5}$
-on $n$, and the kill $k = \edge{\kappa_5, n_1}{\kappa_{14}, n_{-1}}$.
+Let $\G$ contain $e_1$ (creation of $n_1$), a fork $f = \edge{\kappa_1, n_1}{\kappa_2,\kappa_3}$
+on $n$, and the kill $k = \edge{\kappa_3, n_1}{\kappa_{12}, n_{-1}}$.
 Then $\Cn(\G) = \{f, k\}$: both produce something caused by $n_1$, which is
 killed. The kill $k$ has no consequences, so the paper argument may remove it
 first. But in $\G\setminus\{k\}$ the location $n_1$ is alive again, so
@@ -400,7 +399,7 @@ follows.
 \item $loc(\kappa,\G)$ is the location of key $\kappa$: the location in the tail of
   the edge producing $\kappa$ if there is one, otherwise the location it read
   (\lean{LocOf}). In the running example, $loc(\kappa_4) = n_1$,
-  $loc(\kappa_9) = q_1$ and $loc(\kappa_8) = m_1$.
+  $loc(\kappa_8) = q_1$ and $loc(\kappa_7) = \bot_1$.
 \item $\pcauses$ is causality restricted to keys (\lean{ProcCauses}).
 \item $\kappa$ is \emph{remembered} if some $\kappa'$ with $\kappa \pcauses \kappa'$
   sits on an alive location; $n_\lambda$ is remembered if some remembered key sits
@@ -430,24 +429,24 @@ The thesis then states:
 
 \begin{example}[Undoing the failure of $n_1$]
 \label{ex:counter}
-Take the running example and undo the failure $e_{10}$ of $n_1$.
+Take the running example and undo the failure $e_9$ of $n_1$.
 \begin{enumerate}[nosep]
-\item \emph{The rule applies.} $n_1$ is dead ($e_{10}$). It is remembered:
-  $loc(\kappa_3) = n_1$ and $\kappa_3 \pcauses \kappa_7 \pcauses \kappa_8$, which sits on
-  the alive $m_1$. There is no later incarnation of $n$.
+\item \emph{The rule applies.} $n_1$ is dead ($e_9$). It is remembered:
+  $loc(\kappa_2) = n_1$ and $\kappa_2 \pcauses \kappa_6 \pcauses \kappa_7$, which sits on
+  the alive $\bot_1$. There is no later incarnation of $n$.
 \item \emph{Who is forgotten.} The keys located on $n_1$ are
-  $\kappa_2,\kappa_3,\kappa_4,\kappa_5,\kappa_6,\kappa_7$. Keys $\kappa_2$, $\kappa_3$ and
-  $\kappa_7$ reach $\kappa_8$, so they are remembered. Key $\kappa_4$ is forgotten: its
-  descendants $\kappa_9,\kappa_{11},\kappa_{12}$ sit on the dead $q_1$, and $\kappa_{13}$
-  on $q_{-1}$. Key $\kappa_6$ is forgotten too, and so is $\kappa_5$, whose descendants
-  are those of $\kappa_4$ and $\kappa_6$.
-\item \emph{What is removed.} $\F_{n_1} = \{e_4, e_7, e_{10}\}$, performed by the
-  forgotten $\kappa_5$, $\kappa_4$ and $\kappa_6$. $\Cn_{n_{-1}}$ is empty. The fork $e_3$
-  is kept: it is performed by $\kappa_2$, which is remembered, so the past of the
-  live process $\kappa_8$ ($e_2, e_3, e_5, e_6$) is intact (\lean{e3\_kept}).
-\item \emph{What survives.} $e_8$ mentions only $\kappa_9,\kappa_{11},\kappa_{12}$, all
-  located on $q_1$, not on $n_1$. So $e_8$ survives, but it reads $\kappa_9$ and $q_1$,
-  whose only producer $e_7$ is gone.
+  $\kappa_1,\dots,\kappa_6$. Keys $\kappa_1$, $\kappa_2$ and $\kappa_6$ reach $\kappa_7$, so
+  they are remembered. Key $\kappa_4$ is forgotten: its descendants
+  $\kappa_8,\kappa_9,\kappa_{10}$ sit on the dead $q_1$, and $\kappa_{11}$ on $q_{-1}$.
+  Key $\kappa_5$ is forgotten too, and so is $\kappa_3$, whose descendants are those of
+  $\kappa_4$ and $\kappa_5$.
+\item \emph{What is removed.} $\F_{n_1} = \{e_3, e_6, e_9\}$, performed by the
+  forgotten $\kappa_3$, $\kappa_4$ and $\kappa_5$. $\Cn_{n_{-1}}$ is empty. The fork $e_2$
+  is kept: it is performed by $\kappa_1$, which is remembered, so the past of the
+  live process $\kappa_7$ ($e_1, e_2, e_4, e_5$) is intact (\lean{e2\_kept}).
+\item \emph{What survives.} $e_7$ mentions only $\kappa_8,\kappa_9,\kappa_{10}$, all
+  located on $q_1$, not on $n_1$. So $e_7$ survives, but it reads $\kappa_8$ and $q_1$,
+  whose only producer $e_6$ is gone.
 \end{enumerate}
 \end{example}
 
@@ -468,23 +467,23 @@ including the closure argument showing that no descendant of $\kappa_4$ is alive
 \paragraph{Where the paper proof breaks.} The proof in the appendix of the thesis
 proceeds by induction on $|\F_{n_\lambda}(\G)|$, writing $\F = \F_0\oplus e$ with
 $e$ ``a leaf''. But $e$ is a leaf \emph{of $\F$}, while \rl{undo-step-complete}
-needs a leaf \emph{of the whole graph}. In \cref{ex:counter}, $e_7$ is maximal in
-$\F_{n_1}$, but $e_8$ depends on it from outside $\F_{n_1}$.
+needs a leaf \emph{of the whole graph}. In \cref{ex:counter}, $e_6$ is maximal in
+$\F_{n_1}$, but $e_7$ depends on it from outside $\F_{n_1}$.
 
 \paragraph{Readings of ``$k\in e$''.} Taken literally, the definition of $\F$
 leaves open whether $k\in e$ means head, tail or both. The other readings are
-worse: they also catch $e_3$, because its tail contains the forgotten $\kappa_5$.
-Removing $e_3$ is wrong, since $e_5$, and through it the live $\kappa_8$, depends on
-$\kappa_3$, which $e_3$ produced. Every reading leaves an orphan:
+worse: they also catch $e_2$, because its tail contains the forgotten $\kappa_3$.
+Removing $e_2$ is wrong, since $e_4$, and through it the live $\kappa_7$, depends on
+$\kappa_2$, which $e_2$ produced. Every reading leaves an orphan:
 \begin{center}
 \small
 \begin{tabular}{@{}lll@{}}
 \toprule
 Reading & $\F_{n_1}$ & Orphaned survivor \\
 \midrule
-head only (this paper) & $e_4, e_7, e_{10}$ & $e_8$ (no $e_7$) \\
-head $\cup$ tail & $e_3, e_4, e_7, e_{10}$ & $e_8$ (no $e_7$), $e_5$ (no $e_3$) \\
-tail only & $e_3, e_4, e_{10}$ & $e_5$ \\
+head only (this paper) & $e_3, e_6, e_9$ & $e_7$ (no $e_6$) \\
+head $\cup$ tail & $e_2, e_3, e_6, e_9$ & $e_7$ (no $e_6$), $e_4$ (no $e_2$) \\
+tail only & $e_2, e_3, e_9$ & $e_4$ \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -512,7 +511,7 @@ key located at $n_\lambda$: the actions \emph{performed} by forgotten processes
 kill $k$ that is closed in the sense of the undo lemma (\lean{ForgottenStar}).
 \end{definition}
 
-As in \cref{ex:counter}, $e_3$ is kept. The closure adds $e_8$ and $e_9$, the work
+As in \cref{ex:counter}, $e_2$ is kept. The closure adds $e_7$ and $e_8$, the work
 done on $q$ (\lean{fixed\_removes\_q}), and it contains
 $\Cn_{n_{-\lambda}}(\G)$ (\lean{consOf\_subset\_forgottenStar}).
 
@@ -580,13 +579,13 @@ history. With remembering defined through $\pcauses$, that can fail.
 
 \begin{example}[A visitor forgets the creator of its host]
 \label{ex:visitor}
-In the running example, let a process living on the alive $m_1$ spawn into $q_1$
-before $q$ dies, and let that visitor spawn back to $m_1$, where it is still alive.
+In the running example, let a process living on the alive $\bot_1$ spawn into $q_1$
+before $q$ dies, and let that visitor spawn back to $\bot_1$, where it is still alive.
 Under $\pcauses$, $\kappa_4$ (the creator of $q$) is still forgotten, since the visitor
-is not one of its key-descendants. So $e_7$ is removed, and closing under consequences
-removes the visitor's stay on $q$ and its return to $m_1$: a live process loses the
+is not one of its key-descendants. So $e_6$ is removed, and closing under consequences
+removes the visitor's stay on $q$ and its return to $\bot_1$: a live process loses the
 edge that created it. Under full causality $\causes$, $\kappa_4 \causes q_1 \causes
-\text{visitor} \causes \text{return}$, so $\kappa_4$ is remembered and $e_7$ stays.
+\text{visitor} \causes \text{return}$, so $\kappa_4$ is remembered and $e_6$ stays.
 \end{example}
 
 This is the mechanism the thesis describes in prose: processes carry ``the causal
