@@ -23,6 +23,7 @@ that never loses anything.
 | **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound` | ✅ proved |
 | **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
+| Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -75,7 +76,24 @@ The second closure condition is needed. `undo-step-complete` cannot undo an
 action on a location that has died since, unless that death is undone first. So
 when a forgotten process has acted on a location killed by someone else, `𝓕*`
 also undoes that kill and its consequences. This is sound, but it may remove more
-than the cooperative semantics intends. Making that precise is the next step.
+than the cooperative semantics intends.
+
+### Soundness up to garbage
+
+`CooperativeGC.lean` takes the other route: the rule removes `𝓓`, the closure of
+`𝓕ᴴ_{n_λ}(Ψ)` and the kill under **consequences only**, and the theorem allows
+garbage. A set `X ⊆ H` is garbage (`Garbage`) when:
+
+* **nothing exited it**: no edge of `H` outside `X` reads anything produced by `X`;
+* **it is stuck behind a death**: every edge of `X` leads, through consequences
+  and failures of locations it used, to an edge of `X` that acted on a location
+  whose failure is still recorded in `H`, outside `X`.
+
+`coop_sound_mod_garbage`: if `Ψ ↜co Ψ'`, the complete semantics reaches some `H`
+with `Ψ' ⊆ H` and `H \ Ψ'` garbage. `H` removes the largest part of `𝓓` that the
+complete semantics can remove: the edges whose upward cone stays inside `𝓓`.
+The proof is generic (`sound_mod_garbage`): it holds for any consequence-closed
+set of edges.
 
 ## Modelling choices
 
@@ -98,6 +116,7 @@ RevHoles/NonCooperative.lean  Theorem 5.7.2
 RevHoles/Closed.lean          undo lemma for closed edge sets
 RevHoles/Cooperative.lean     cooperative semantics, head-closedness of complete derivations
 RevHoles/CooperativeFixed.lean repaired rule and its soundness
+RevHoles/CooperativeGC.lean   soundness up to garbage
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 ```
 
@@ -110,9 +129,11 @@ lake build
 
 ## Next steps
 
-* Precision of the repaired rule: characterize when `𝓕*` removes edges of a
-  remembered process (only through the kill-closure, when a forgotten process
-  acted on a location that died for unrelated reasons).
+* Show that garbage is forgotten: no edge of `H \ Ψ'` has a remembered process
+  in its head. This needs the concrete edge shapes of `sDπFR` (keys consumed
+  once, each action located), and "remembered" taken over the full causality
+  `≺`, not just `≺ₚ`: a process that visited a location should remember who
+  created it.
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
 * Formalize the filters `ξ`, `φ` and the commuting squares (Lemmas 5.4.1, 5.5.1).
