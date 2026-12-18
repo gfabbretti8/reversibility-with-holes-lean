@@ -130,8 +130,9 @@ remembered, then `undo-kill-cooperative` fires. The failure is quiet because any
 alive process caused by `n_{-λ}` is reached through a re-creation of `n` and is
 remembered by some later incarnation (`trail_later`).
 
-So the refined rule fires exactly when the thesis' rule does, with "remembered"
-taken over full causality. The 10-edge example is built by concrete steps
+So the refined rule fires whenever the thesis' rule does, with "remembered"
+taken over full causality. The converse (quietness implies that no later
+incarnation is remembered) is expected but not proved. The 10-edge example is built by concrete steps
 (`Counterexample.creachable`).
 
 ## Modelling choices
