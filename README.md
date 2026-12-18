@@ -36,6 +36,7 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
 | Repaired filter `ξ⁺` (keeps kills) commutes with `⇝nc` | `xiPlus_square` | ✅ proved |
+| Repaired `φ` up to garbage, rule of `CooperativeGC` | `tools/revival_check.py` | ❌ false (revival, 11 edges); fix checked to 6 edges, unproved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -180,7 +181,15 @@ may still hold consequences whose link to the failure went through a dropped
 edge; ordinary steps remove them, leaves first.
 
 **Repair of `φ`** (open). Keeping kills and closing `φ` downward closes the
-square up to garbage on all graphs checked (up to five edges).
+square up to garbage on small graphs, but the proof attempt found an 11-edge
+counterexample (`tools/revival_check.py`) that exposes a defect of the rule in
+`CooperativeGC.lean`: undoing a failure can remove the kill of another node `m`
+performed by a forgotten process, *reviving* `m` with work nobody remembers. The
+fix is recursive forgetting (when the removed set contains the kill of `m_g`,
+also remove the forgotten work of `m_g`); with it the square closes up to garbage
+on all graphs up to six edges and on the 11-edge run. Proving it needs the new
+rule's soundness and three invariants not yet in the Lean reachability (linear
+keys, keys located where they are read, inert failed spawns).
 
 ## Modelling choices
 
@@ -222,5 +231,5 @@ lake build
 
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
-* Prove the repaired `φ` square (keep kills, close downward), which holds up to
-  garbage on all graphs checked.
+* Add recursive forgetting to the cooperative rule, re-prove soundness up to
+  garbage, and prove the repaired `φ` square.

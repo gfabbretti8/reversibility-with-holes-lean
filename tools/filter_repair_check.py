@@ -83,7 +83,10 @@ def reach(steps,S):
 def xi_plus(G): return frozenset(e for e in G if f.is_kill(e) or any(r[0]=='l' and f.alive(G,r[1],r[2]) for r in e[0]|e[1]))
 def xi_k(G): return f.xi(G,G)|kills(G)
 xi=lambda G: f.xi(G,G); phi=lambda G: f.phi(G,G,'or')
+def touchA(G): return frozenset(e for e in G if any(alive_key(G,k) for k in e[0]|e[1]))
 variants={
+ 'PA downA/gc':(lambda G: down(G,touchA(G)|kills(G)),gc_steps,gc_steps),
+ 'PB downA/coop':(lambda G: down(G,touchA(G)|kills(G)),f.coop_steps,f.coop_steps),
  'X0 xi/nc':(xi,f.nc_steps,f.nc_steps),
  'X2 xi+kills/nc':(xi_k,f.nc_steps,f.nc_steps),
  'X5 xi_plus/nc':(xi_plus,f.nc_steps,f.nc_steps),

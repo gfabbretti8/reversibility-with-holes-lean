@@ -993,13 +993,27 @@ leaves first. Reachable graphs are acyclic, so a leaf always exists.
 With the example of \cref{ex:xi}, $\xi^+$ keeps the kill $e_2$ in both graphs, and
 the square closes in one step.
 
-\paragraph{Repairing $\phi$.} Keeping kills and closing $\phi$ downward fixes
-\cref{ex:phi}, but some squares then close only up to garbage, as in
-\cref{thm:garbage}: when a process on $n$ spawns to $\bot$, $n$ is killed and
-the arrival is undone, the spawn from the dead node is forgotten, but no
-cooperative step can remove it. We have
-checked this weaker statement on graphs of up to five edges; proving it is left
-for future work.
+\paragraph{Repairing $\phi$: revival.} Keeping kills and closing $\phi$ downward
+fixes \cref{ex:phi}, and on graphs of up to five edges the square then closes up
+to garbage, as in \cref{thm:garbage}. Attempting the proof uncovered a larger
+counterexample (eleven edges, \lean{tools/revival\_check.py}), and with it a defect of
+the repaired rule of \cref{thm:garbage} itself. $\bot$ creates $n$ and $m$; a
+process on $m$ forks; a process from $n$ spawns to $m$ and kills it; another process
+from $n$ returns to $\bot$; $n$ is killed. The process that killed $m$ is
+forgotten, so undoing the failure of $n$ removes it, and with it the kill of $m$:
+$m$ is alive again, together with the fork it performed before dying. Nothing
+remembered that fork, so the filtered graph had dropped it, and it cannot get it
+back.
+
+Undoing a failure thus \emph{revives} a node whose state was lost. The fix is to
+forget recursively: when the removed set contains the kill of $m_g$, it also
+removes the forgotten work of $m_g$. With this rule the square closes up to
+garbage on every graph of up to six edges (2\,323\,189 graphs) and on the
+eleven-edge run. Proving it needs the soundness of the new rule and three
+invariants of the calculus that the Lean model of reachability does not yet
+record: each process is consumed at most once, a key read on a location is
+located there, and a spawn to a failed node produces an inert process. We leave
+this for future work.
 
 %======================================================================
 \section{The Lean development}
@@ -1039,7 +1053,7 @@ never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
 is the general result of~\cite{LanesePU20} and is not re-proved. The repair of
-$\phi$, the precision argument for the
+$\phi$ (recursive forgetting), the precision argument for the
 non-cooperative semantics, and the converse of progress are left for future work.
 
 %======================================================================
