@@ -7,3 +7,4 @@ import RevHoles.CooperativeFixed
 import RevHoles.CooperativeGC
 import RevHoles.Counterexample
 import RevHoles.Progress
+import RevHoles.Filters

@@ -32,6 +32,9 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
 | Undoing a failure **loses nothing remembered** | `undoKill_keeps_remembered` | ✅ proved |
 | **Progress**: the rule fires whenever the thesis' conditions hold | `progress` | ✅ proved |
+| **Filter `ξ` commutes with `⇝nc` (Lemma 5.4.1)** | `XiCounterexample.xi_square_fails` | ❌ **false**, even with many steps |
+| Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
+| **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -145,6 +148,30 @@ taken over full causality. The converse (quietness implies that no later
 incarnation is remembered) is expected but not proved. The 9-edge example is built by concrete steps
 (`Counterexample.creachable`).
 
+## The filter lemmas
+
+The thesis models what a failed system can still see with two filters, `ξ`
+(non-cooperative) and `φ` (cooperative), and claims each commutes with its
+backward semantics. We first enumerated the reachable graphs over three
+locations (`tools/filter_check.py`: up to five edges for `ξ`, 138,088 graphs;
+six for `φ`, 2,323,189 graphs), then formalized the smallest counterexamples
+(`Filters.lean`).
+
+* **`ξ`.** ⊥ creates `n`, `n` is killed, ⊥ recreates `n`. The kill is followed
+  by a re-creation, so `ξ` drops it. Undoing the re-creation makes the kill the
+  last failure again, so `ξ` keeps it. Backward steps only remove edges, so the
+  filtered system can never get it back (`xi_square_fails`). The same graph
+  refutes coherence of `ξ` and its commutation with `𝒞`.
+* **`φ`.** A process on `n` spawns to ⊥, `n` is killed, ⊥ recreates `n`, the
+  spawn arrives. Then `φ(Ψ) = Ψ`. Undoing the arrival removes the only live
+  descendant of `n₁`'s processes, so `φ(Ψ₁)` is just the re-creation: it reads
+  `n₋₁` but its producer, the kill, is dropped. Removing the kill cooperatively
+  also removes the re-creation, so no derivation reaches `φ(Ψ₁)`
+  (`phi_square_fails`).
+
+Both filters can keep an edge while dropping what it read. A natural repair is
+to close each filter downward (keep every cause of a kept edge).
+
 ## Modelling choices
 
 * A system `Ψ ▷ κ̃ : L` is represented by its causal graph `Ψ`. In every backward
@@ -169,6 +196,8 @@ RevHoles/CooperativeFixed.lean repaired rule and its soundness
 RevHoles/CooperativeGC.lean   soundness up to garbage, nothing remembered is lost
 RevHoles/Progress.lean        concrete edge shapes, progress
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
+RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
+tools/filter_check.py         brute-force check of the filter lemmas on small graphs
 ```
 
 ## Building
@@ -182,4 +211,5 @@ lake build
 
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
-* Formalize the filters `ξ`, `φ` and the commuting squares (Lemmas 5.4.1, 5.5.1).
+* Repair the filters (close them downward; for `ξ`, also treat keys with no
+  visible producer as possibly caused by a dead location) and prove the squares.

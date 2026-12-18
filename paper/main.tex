@@ -71,7 +71,9 @@ the cooperative rule leaves behind an action whose cause it erased. We then
 repair the semantics in three steps, each machine-checked: a rule that is sound on
 the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
-of a live process and always fires when the thesis says it should. The document is
+of a live process and always fires when the thesis says it should. The lemmas
+relating the semantics to the filtered view of a failed system also fail, and we
+give machine-checked counterexamples. The document is
 self-contained: it recalls the calculus, the three semantics and every
 definition it uses, and illustrates them on a single small run.
 \end{abstract}
@@ -127,6 +129,8 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
     (\cref{sec:noncoop}).
   \item Theorem~5.7.3 (cooperative soundness) is false as stated
     (\cref{sec:counterexample}).
+  \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail: neither filter commutes
+    with its backward semantics, even allowing several steps (\cref{sec:filters}).
   \item The cooperative rule can be repaired. We prove soundness for a repaired rule,
     soundness up to garbage for a gentler one, that undoing a failure never erases
     a remembered process, and a progress theorem (\cref{sec:repair}).
@@ -145,13 +149,16 @@ Square Property & \lean{square\_property} & proved \\
 Backward Transitions are Independent & \lean{backward\_independent} & proved \\
 Well-Foundedness & \lean{wellFounded\_bwd} & proved \\
 Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound} & proved \\
-Cooperative soundness (Thm 5.7.3) & \lean{Counterexample.coop\_head\_not\_sound} & \textbf{false} \\
+Cooperative soundness (Thm 5.7.3) & \lean{coop\_head\_not\_sound} & \textbf{false} \\
 \midrule
 Undo lemma for closed edge sets & \lean{undo\_closed} & proved \\
 Soundness of the repaired rule $\Fs$ & \lean{coop\_fixed\_sound} & proved \\
 Soundness up to garbage & \lean{coop\_sound\_mod\_garbage} & proved \\
 Undoing a failure loses nothing remembered & \lean{undoKill\_keeps\_remembered} & proved \\
 Progress & \lean{progress} & proved \\
+\midrule
+$\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{false} \\
+$\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -856,6 +863,115 @@ The premises are not vacuous: on the running example the refined rule fires
 (\lean{Counterexample.gc\_step}).
 
 %======================================================================
+\section{The filter lemmas}
+\label{sec:filters}
+%======================================================================
+
+The backward semantics are defined on the full graph $\G$. A real system,
+however, only sees what survived its failures. The thesis models this with two
+\emph{filters}, which compute the visible part of a graph, and claims that each
+semantics behaves the same on the full graph and on the visible one.
+
+\begin{definition}[Filters]
+For a graph $\G$, the non-cooperative filter $\xi_\G$ keeps an edge $e$ if
+\begin{itemize}[nosep]
+\item $e$ is the kill of some $n_\lambda$ and $n_{-\lambda}\causes_\G n_{\lambda'}$ for no
+  $\lambda'$ (the last recorded failure of $n$), or
+\item some location of $e$ (head or tail) is alive in $\G$,
+\end{itemize}
+and drops it otherwise (\lean{XiKeep}).\footnote{The thesis writes $e^H\cap e^T$
+in the second clause. No edge of the calculus has a location in both, so that
+reading would drop almost every edge; we read $e^H\cup e^T$. Our counterexample
+works under both readings.} The cooperative filter $\phi_\G$ keeps the creation
+of a remembered $m_\gamma$, the kill of a remembered $n_\lambda$, and every edge whose
+head contains a remembered key (\lean{PhiKeep}). We write $\xi(\G)$ for
+$\xi_\G(\G)$ and $\phi(\G)$ for $\phi_\G(\G)$.
+\end{definition}
+
+\begin{quote}
+\textbf{Lemmas 5.4.1 and 5.5.1.} If $\G\ncbwd\G_1$ then $\xi(\G)\ncbwd\xi(\G_1)$.
+If $\G\cobwd\G_1$ then $\phi(\G)\cobwd\phi(\G_1)$.
+\end{quote}
+
+The thesis states these as commuting squares. Before formalizing them we
+enumerated the reachable graphs of the calculus over three locations, up to five
+edges for $\xi$ (138\,088 graphs) and six for $\phi$ (2\,323\,189 graphs), and
+tested both squares (\lean{tools/filter\_check.py}). Both fail, even when the
+bottom arrow may be any number of steps. Lean confirms the smallest
+counterexamples (\lean{Filters.lean}).
+
+\begin{example}[$\xi$ forgets a failure that the full graph restores]
+\label{ex:xi}
+Two processes start on $\bot$. The first creates $n$, the process on $n$ kills it,
+and the second recreates it:
+\[
+e_1 = \edge{\kappa_0,\bot_1,n_0}{\kappa_2,n_1} \qquad
+e_2 = \edge{\kappa_2,n_1}{\kappa_3,n_{-1}} \qquad
+e_3 = \edge{\kappa_1,\bot_1,n_{-1}}{\kappa_4,n_2}.
+\]
+In $\G = \{e_1,e_2,e_3\}$ the failure $e_2$ is followed by a re-creation, and it
+mentions no alive location, so $\xi$ drops it: $\xi(\G) = \{e_1,e_3\}$. Undoing the
+re-creation is an ordinary non-cooperative step, $\G\ncbwd\G_1 = \{e_1,e_2\}$. In
+$\G_1$ the kill $e_2$ is the last failure of $n$, so $\xi$ keeps it:
+$\xi(\G_1) = \{e_1, e_2\}$. Backward steps only remove edges, so no derivation, of
+any length, leads from $\xi(\G)$ to $\xi(\G_1)$
+(\lean{xi\_square\_fails}).
+\end{example}
+
+The same graph refutes the two auxiliary results the thesis' proof relies on.
+\emph{Coherence} states that adding edges that are not kills does not change what
+$\xi$ keeps of the old graph; adding $e_3$ changes the fate of $e_2$
+(\lean{xi\_coherence\_fails}). \emph{Commutation with consequences} states
+$\Cn(\xi(\G)) = \xi(\Cn(\G))$; here $e_3$ is a consequence of the failure of $n_1$
+and is kept by $\xi$, but $\xi(\G)$ records no failure at all
+(\lean{xi\_cons\_fails}). Commutation with consequences also fails for a second
+reason. When a process on $n$ spawns into a live location before $n$ dies, as in
+the graph of \cref{ex:phi} below, $\xi$ drops the spawn on $n$ but keeps its
+arrival. The arrival is then a consequence of the failure in $\G$ but not in
+$\xi(\G)$: the filtered system cannot see the very dependency that the
+non-cooperative rule is meant to over-approximate.
+
+\begin{example}[$\phi$ keeps an effect and drops its cause]
+\label{ex:phi}
+Two processes start on $\bot$. The first creates $n$; the process on $n$ forks; one
+branch spawns towards $\bot$, the other kills $n$; the second process on $\bot$
+recreates $n$; finally the spawn arrives on $\bot$:
+\[
+\begin{array}{lll}
+e_1 = \edge{\kappa_0,\bot_1,n_0}{\kappa_2,n_1} & e_2 = \edge{\kappa_2,n_1}{\kappa_3,\kappa_4} & e_3 = \edge{\kappa_3,n_1}{\kappa_5}\\
+e_4 = \edge{\kappa_4,n_1}{\kappa_6,n_{-1}} & e_5 = \edge{\kappa_1,\bot_1,n_{-1}}{\kappa_7,n_2} & e_6 = \edge{\kappa_5,\bot_1}{\kappa_8}.
+\end{array}
+\]
+The process $\kappa_8$ is alive on $\bot_1$, so $\kappa_0,\kappa_2,\kappa_3,\kappa_5$ and
+$n_1$ are remembered; $\kappa_1$ is remembered through $\kappa_7$ on the alive $n_2$.
+Hence $\phi(\G) = \G$. Undoing the arrival $e_6$ is an ordinary step, and it
+removes the only living descendant of the processes of $n_1$. In
+$\G_1 = \G\setminus\{e_6\}$ only $\kappa_1$ is remembered, so
+$\phi(\G_1) = \{e_5\}$. This graph contains the re-creation $e_5$, which reads
+$n_{-1}$, but not the kill $e_4$ that produced it. A cooperative derivation can
+only remove the kill $e_4$ with \rl{undo-kill-cooperative}, which also removes its
+consequence $e_5$. So no derivation, of any length, goes from $\phi(\G)$ to
+$\phi(\G_1)$ (\lean{phi\_square\_fails}).
+\end{example}
+
+The thesis' proof of Lemma~5.5.1 assumes that undoing a leaf does not change what
+$\phi$ keeps of the rest of the graph. \Cref{ex:phi} shows that a single undo can
+make a whole history forgotten. On a smaller graph (the same run without the
+re-creation) this only means that the square needs several steps. With the
+re-creation, $\phi$ itself produces a graph that is not head-closed: it keeps an
+edge and drops its cause, the same defect as in the counterexample to
+Theorem~5.7.3.
+
+\paragraph{What this means.} Both filters can keep an edge while dropping what it
+read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ keeps
+a re-creation whose failure nobody remembers. The backward semantics run on the
+full graph then reach states that the filtered system cannot. A natural repair is
+to close each filter downward, keeping every cause of a kept edge, so that the
+visible part of a graph is always head-closed. For $\xi$ one must also make
+$\Cn$ treat a key with no visible producer as possibly caused by a dead location.
+We leave both for future work.
+
+%======================================================================
 \section{The Lean development}
 \label{sec:lean}
 %======================================================================
@@ -877,6 +993,7 @@ File & Content \\
 \lean{CooperativeGC.lean} & Repairs 2 and 3 \\
 \lean{Progress.lean} & concrete edge shapes, progress \\
 \lean{Counterexample.lean} & the running example: counterexample and sanity checks \\
+\lean{Filters.lean} & the filters $\xi$, $\phi$ and the failure of their lemmas \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -890,12 +1007,9 @@ congruence are not modelled. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
-is the general result of~\cite{LanesePU20} and is not re-proved. The thesis'
-filter functions (the filter $\phi$ of \cref{sec:counterexample} and its
-non-cooperative counterpart $\xi$) and the lemmas stating that they commute with
-backward steps, the
-precision argument for the non-cooperative semantics, and the converse of progress
-are left for future work.
+is the general result of~\cite{LanesePU20} and is not re-proved. A repair of the
+filters, the precision argument for the
+non-cooperative semantics, and the converse of progress are left for future work.
 
 %======================================================================
 \section{Conclusion}
