@@ -8,8 +8,14 @@ closing the removed set under *failures* too: if a forgotten process acted on a
 location that later died for unrelated reasons, that death (and all that followed
 it) has to be undone as well. Here we take the other route.
 
-**Rule.** `undo-kill-cooperative` removes `𝓓`, the closure of `𝓕ᴴ_{n_l}(Ψ)` and
-the kill of `n_l` under consequences only.
+**Remembering, over full causality.** A resource is *remembered* when it, or
+something it caused through `≺` (keys *and* locations), is a process on an alive
+location. The thesis uses `≺ₚ` (keys only) and strict descendants; the full
+relation lets a process that visited a location remember who created it.
+
+**Rule.** `undo-kill-cooperative` on the kill `k` of `n_l` requires `n_l` to be
+remembered and the failure to be *quiet*: nothing `k` produced is remembered.
+It removes `𝓓`, the closure of `𝓕ᴴ_{n_l}(Ψ)` and `k` under consequences only.
 
 **Garbage.** A set `X` of edges of `H` is *garbage* when
 
@@ -43,16 +49,37 @@ open Classical in
 /-- The closure as a finite set. -/
 noncomputable def feedsClosure (G S : Graph) : Graph := G.filter (InFeeds G S)
 
+/-- A process on an alive location. -/
+def AliveKey (G : Graph) (κ : Res) : Prop :=
+  κ.isKey ∧ ∃ n l, LocOf G κ n l ∧ Alive I G n l
+
+/-- `r` is remembered: it, or something it caused, is a process on an alive
+location. -/
+def RememberedC (G : Graph) (r : Res) : Prop :=
+  ∃ κ, (κ = r ∨ Causes G r κ) ∧ AliveKey I G κ
+
+/-- A location incarnation is remembered if a process it hosted is. -/
+def LocRememberedC (G : Graph) (n : ℕ) (l : ℤ) : Prop :=
+  ∃ κ, LocOf G κ n l ∧ RememberedC I G κ
+
+/-- Nothing produced by `e` is remembered. -/
+def Quiet (G : Graph) (e : Edge) : Prop := ∀ a ∈ e.tail, ¬ RememberedC I G a
+
+open Classical in
+/-- `𝓕ᴴ_{n_l}(Ψ)` over full causality: edges performed by a forgotten process of `n_l`. -/
+noncomputable def ForgottenHC (G : Graph) (n : ℕ) (l : ℤ) : Graph :=
+  G.filter fun e => ∃ κ ∈ e.head, κ.isKey ∧ LocOf G κ n l ∧ ¬ RememberedC I G κ
+
 /-- `𝓓`: what the rule removes when undoing the kill `k` of `n_l`. -/
 noncomputable def ForgottenD (G : Graph) (n : ℕ) (l : ℤ) (k : Edge) : Graph :=
-  feedsClosure G (insert k (ForgottenH I G n l))
+  feedsClosure G (insert k (ForgottenHC I G n l))
 
 /-- The cooperative semantics with the consequence-closed rule. -/
 inductive CoopBwdGC : Graph → Graph → Prop
   | undoStep {G : Graph} {e : Edge} : CanUndo I G e → ¬ IsKill e → CoopBwdGC G (G.erase e)
   | undoKill {G : Graph} {n : ℕ} {l : ℤ} {k : Edge} :
       0 < l → k ∈ G → Res.loc n l ∈ k.head → Res.loc n (-l) ∈ k.tail →
-      LocRemembered I G n l → (∀ l', l < l' → ¬ LocRemembered I G n l') →
+      LocRememberedC I G n l → Quiet I G k →
       CoopBwdGC G (G \ ForgottenD I G n l k)
 
 /-- One step of the upward cone in `H`: `b` reads something `a` produced, or `b`
@@ -190,5 +217,46 @@ theorem coop_sound_mod_garbage {G G' : Graph} (hR : Reachable I G) (h : CoopBwdG
     have hDG : ForgottenD I G n l k ⊆ G := fun _ h => (mem_feedsClosure.1 h).mem
     exact sound_mod_garbage hR hDG fun d hd e he hf =>
       mem_feedsClosure.2 (.feed (mem_feedsClosure.1 hd) he hf)
+
+/-! ## Nothing remembered is lost -/
+
+/-- Every edge removed by `undo-kill-cooperative` is quiet: it produced nothing
+remembered. -/
+theorem forgottenD_quiet {G : Graph} {n : ℕ} {l : ℤ} {k : Edge} (hk : Quiet I G k) :
+    ∀ e ∈ ForgottenD I G n l k, Quiet I G e := by
+  classical
+  intro e he
+  induction mem_feedsClosure.1 he with
+  | seed hs _ =>
+    rcases Finset.mem_insert.1 hs with rfl | hs
+    · exact hk
+    · simp only [ForgottenHC, Finset.mem_filter] at hs
+      obtain ⟨heG, κ₀, hκ₀, -, -, hfor⟩ := hs
+      rintro a ha ⟨κ, hκ, hal⟩
+      refine hfor ⟨κ, Or.inr ?_, hal⟩
+      have h1 : Step1 G κ₀ a := ⟨_, heG, hκ₀, ha⟩
+      rcases hκ with rfl | hc
+      · exact .single h1
+      · exact .head h1 hc
+  | @feed d q _ hqG hf ih =>
+    obtain ⟨a, had, haq⟩ := hf
+    rintro t ht ⟨κ, hκ, hal⟩
+    refine ih (mem_feedsClosure.2 ‹_›) a had ⟨κ, Or.inr ?_, hal⟩
+    have h1 : Step1 G a t := ⟨q, hqG, haq, ht⟩
+    rcases hκ with rfl | hc
+    · exact .single h1
+    · exact .head h1 hc
+
+/-- **Undoing a failure loses nothing remembered.** Every edge removed by
+`undo-kill-cooperative`, in particular every edge of the garbage left over by
+`coop_sound_mod_garbage` (which lies in `Ψ \ Ψ'`), produced nothing remembered:
+each process with an alive descendant keeps the edge that created it. -/
+theorem undoKill_keeps_remembered {G : Graph} {n : ℕ} {l : ℤ} {k : Edge} (hq : Quiet I G k) :
+    ∀ e ∈ G, e ∉ G \ ForgottenD I G n l k → Quiet I G e := by
+  intro e he hne
+  have : e ∈ ForgottenD I G n l k := by
+    by_contra h'
+    exact hne (Finset.mem_sdiff.2 ⟨he, h'⟩)
+  exact forgottenD_quiet hq e this
 
 end RevHoles

@@ -24,6 +24,7 @@ that never loses anything.
 | **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
+| Undoing a failure **loses nothing remembered** | `undoKill_keeps_remembered` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -95,6 +96,28 @@ complete semantics can remove: the edges whose upward cone stays inside `𝓓`.
 The proof is generic (`sound_mod_garbage`): it holds for any consequence-closed
 set of edges.
 
+### Nothing remembered is lost
+
+In `CooperativeGC.lean` "remembered" is taken over the **full causality** `≺`:
+a resource is remembered when it, or something it caused through keys *or*
+locations, is a process on an alive location. With `≺ₚ` (keys only, as in the
+thesis), a process that visited a location created by a forgotten process does
+not remember its creator, and its history could be removed.
+
+The rule undoing the kill `k` of `n_λ` requires `n_λ` remembered and `k`
+**quiet**: nothing `k` produced is remembered. This replaces the thesis premise
+"no later incarnation of `n` is remembered". It is stricter: with strict `≺ₚ`
+descendants, the thesis lets the rule undo the failure of `n_λ` while a later
+incarnation `n_{λ+1}` is alive with an idle process, which is then erased.
+
+`undoKill_keeps_remembered`: every edge removed by the rule, and so every edge
+of the garbage, produced nothing remembered. Each process with an alive
+descendant keeps the edge that created it. Removing an edge that *consumed* a
+remembered process is harmless: it hands the process back.
+
+The premises are not vacuous: the rule applies to the 10-edge example
+(`Counterexample.gc_step`).
+
 ## Modelling choices
 
 * A system `Ψ ▷ κ̃ : L` is represented by its causal graph `Ψ`. In every backward
@@ -129,11 +152,9 @@ lake build
 
 ## Next steps
 
-* Show that garbage is forgotten: no edge of `H \ Ψ'` has a remembered process
-  in its head. This needs the concrete edge shapes of `sDπFR` (keys consumed
-  once, each action located), and "remembered" taken over the full causality
-  `≺`, not just `≺ₚ`: a process that visited a location should remember who
-  created it.
+* Progress: show the rule can always fire when a remembered failure is quiet
+  and every later incarnation is forgotten. This would need the concrete edge
+  shapes of `sDπFR`.
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
 * Formalize the filters `ξ`, `φ` and the commuting squares (Lemmas 5.4.1, 5.5.1).

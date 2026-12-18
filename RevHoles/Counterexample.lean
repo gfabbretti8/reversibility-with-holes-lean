@@ -1,4 +1,4 @@
-import RevHoles.CooperativeFixed
+import RevHoles.CooperativeGC
 
 /-!
 # A counterexample to Theorem 5.7.3 (soundness of the cooperative semantics)
@@ -228,5 +228,34 @@ theorem fixed_removes_q : e8 ∈ ForgottenStar I G 1 1 e10 ∧ e9 ∈ ForgottenS
   have h7 := mem_closure.1 (forgottenH_subset (k := e10) e7_forgottenH)
   have h8 : InClosure G _ e8 := .feed h7 (by decide) ⟨.key 9, by decide, by decide⟩
   exact ⟨mem_closure.2 h8, mem_closure.2 (.feed h8 (by decide) ⟨.key 11, by decide, by decide⟩)⟩
+
+/-! ### The refined rule applies here (its premises are not vacuous) -/
+
+lemma no_read_e10 : ∀ e ∈ G, ∀ a ∈ e10.tail, a ∉ e.head := by decide
+lemma prod_e10 : ∀ e ∈ G, ∀ a ∈ e10.tail, a ∈ e.tail → e = e10 := by decide
+
+theorem e10_quiet : Quiet I G e10 := by
+  rintro a ha ⟨κ, hκ, hkey, m, i, ⟨e, he, hκe, hloc⟩, hpos, -⟩
+  rcases hκ with rfl | hc
+  · -- `a` itself: the only key produced by `e10` is κ14, located on `n₋₁`
+    obtain rfl := prod_e10 e he _ ha hκe
+    rcases hloc with h | ⟨-, h⟩
+    · have : Res.loc m i ∈ e10.tail := h
+      simp [e10] at this; omega
+    · exact h 1 (-1) (by decide)
+  · obtain ⟨c, e', he', h1, -⟩ := hc.exists_step1
+    exact no_read_e10 e' he' a ha h1
+
+theorem n_rememberedC : LocRememberedC I G 1 1 := by
+  refine ⟨.key 3, ⟨e3, by decide, by decide, Or.inr ⟨by decide, ?_⟩⟩, .key 8, Or.inr ?_, ?_⟩
+  · intro m i h; simp [e3] at h
+  · exact Relation.TransGen.tail (b := .key 7)
+      (Relation.TransGen.single ⟨e5, by decide, by decide, by decide⟩)
+      ⟨e6, by decide, by decide, by decide⟩
+  · refine ⟨rfl, 2, 1, ⟨e6, by decide, by decide, Or.inr ⟨by decide, ?_⟩⟩, by decide⟩
+    intro m i h; simp [e6] at h
+
+theorem gc_step : CoopBwdGC I G (G \ ForgottenD I G 1 1 e10) :=
+  CoopBwdGC.undoKill (by decide) (by decide) (by decide) (by decide) n_rememberedC e10_quiet
 
 end RevHoles.Counterexample
