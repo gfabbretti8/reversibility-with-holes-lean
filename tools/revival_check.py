@@ -58,7 +58,13 @@ for name,(flt,top,bot) in g['variants'].items():
 G_rev=None
 for _n in ("down","kills","remC","locremC","quiet","feeds_closure","touchA"): globals()[_n]=g[_n]
 def forgottenHC(G,n,l):
-    return {e for e in G if any(f.iskey(x) and f.locof(G,x)==(n,l) and not remC(G,x) for x in e[0])}
+    # forgotten work of n_l, as in Lean's `Fgt`: edges involving a process located
+    # at n_l and no remembered process
+    out=set()
+    for e in G:
+        ks=[x for x in e[0]|e[1] if f.iskey(x)]
+        if any(f.locof(G,x)==(n,l) for x in ks) and not any(remC(G,x) for x in ks): out.add(e)
+    return out
 def gc2_steps(G):
     res=set()
     for e in G:
@@ -68,7 +74,7 @@ def gc2_steps(G):
             if r[0]=='l' and r[2]>0 and L(r[1],-r[2]) in k[1]:
                 n,l=r[1],r[2]
                 if locremC(G,n,l) and quiet(G,k):
-                    D=set(feeds_closure(G,forgottenHC(G,n,l)|{k}))
+                    D=set(feeds_closure(G,{k}))
                     while True:
                         extra=set()
                         for kk in D:

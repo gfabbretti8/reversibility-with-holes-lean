@@ -242,7 +242,7 @@ lemma Cons_mono {G H : Graph} (h : H ⊆ G) : Cons H ⊆ Cons G := by
 /-- In the concrete calculus, an edge that writes a live location and is not a
 failure is a creation: it reads the live location of its parent. -/
 lemma pos_head_of_pos_tail {G : Graph} {e : Edge} (hsh : Shape I G e) (hnk : ¬ IsKill e)
-    {n : ℕ} {l : ℤ} (ht : Res.loc n l ∈ e.tail) (hl : 0 < l) :
+    {n : ℕ} {l : ℤ} (ht : Res.loc n l ∈ e.tail) (_hl : 0 < l) :
     ∃ n' l', 0 < l' ∧ Res.loc n' l' ∈ e.head := by
   cases hsh with
   | onLoc _ _ hT => simpa [Res.isKey] using hT _ ht

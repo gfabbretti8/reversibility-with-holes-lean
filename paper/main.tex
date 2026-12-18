@@ -72,8 +72,10 @@ repair the semantics in three steps, each machine-checked: a rule that is sound 
 the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
 of a live process and always fires when the thesis says it should. The lemmas
-relating the semantics to the filtered view of a failed system also fail, and we
-give machine-checked counterexamples. The document is
+relating the semantics to the filtered view of a failed system also fail; we
+give machine-checked counterexamples and prove repaired versions of both, the
+cooperative one after fixing a second defect of the rule: undoing a failure could
+revive a node whose state was lost. The document is
 self-contained: it recalls the calculus, the three semantics and every
 definition it uses, and illustrates them on a single small run.
 \end{abstract}
@@ -130,7 +132,9 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
   \item Theorem~5.7.3 (cooperative soundness) is false as stated
     (\cref{sec:counterexample}).
   \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail: neither filter commutes
-    with its backward semantics, even allowing several steps (\cref{sec:filters}).
+    with its backward semantics, even allowing several steps. Both hold for
+    repaired filters that keep failure records; the cooperative one also needs a
+    rule that forgets recursively (\cref{sec:filters}).
   \item The cooperative rule can be repaired. We prove soundness for a repaired rule,
     soundness up to garbage for a gentler one, that undoing a failure never erases
     a remembered process, and a progress theorem (\cref{sec:repair}).
@@ -160,6 +164,7 @@ Progress & \lean{progress} & proved \\
 $\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{false} \\
 $\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
 $\xi^+$ commutes with $\ncbwd$ (\cref{thm:xiplus}) & \lean{xiPlus\_square} & proved \\
+$\Phi$ commutes with $\cobwd$, up to garbage (\cref{thm:phiplus}) & \lean{phiPlus\_square} & proved \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -1005,15 +1010,55 @@ $m$ is alive again, together with the fork it performed before dying. Nothing
 remembered that fork, so the filtered graph had dropped it, and it cannot get it
 back.
 
-Undoing a failure thus \emph{revives} a node whose state was lost. The fix is to
-forget recursively: when the removed set contains the kill of $m_g$, it also
-removes the forgotten work of $m_g$. With this rule the square closes up to
-garbage on every graph of up to six edges (2\,323\,189 graphs) and on the
-eleven-edge run. Proving it needs the soundness of the new rule and three
-invariants of the calculus that the Lean model of reachability does not yet
-record: each process is consumed at most once, a key read on a location is
-located there, and a spawn to a failed node produces an inert process. We leave
-this for future work.
+Undoing a failure thus \emph{revives} a node whose state was lost.
+
+\paragraph{Recursive forgetting.} Say that an edge is \emph{forgotten work of}
+$m_g$ if it involves a process located at $m_g$ and no remembered process. The
+rule \rl{undo-kill-recursive} (\lean{CoopBwdR}) has the premises of
+\cref{thm:garbage}'s rule ($n_l$ remembered, failure quiet) and removes $\mathcal
+R(k)$, the least set that contains the kill $k$, is closed under consequences, and
+contains the forgotten work of every $m_g$ whose kill it contains. It is sound up
+to garbage, like the rule it replaces (\lean{coopR\_sound\_mod\_garbage}), and it
+removes nothing remembered (\lean{coopR\_quiet}).
+
+\paragraph{The repaired filter.} Let $\Phi(\G)$ be the least subgraph of $\G$
+that contains every kill and every edge involving a process on an alive location,
+and that contains every cause of its edges. It keeps every edge involving a
+remembered process (\lean{phiPlus\_keeps\_remembered}), so it contains what
+$\phi$ was meant to keep, plus the failure records.
+
+The proof needs two facts about the calculus that the abstract steps of
+\cref{sec:graphs} do not record: a process is consumed at most once, and a
+spawn to a failed node (an edge touching no location) leaves an inert process.
+We add them as side conditions of a forward step (\lean{LReachable}) and check
+that the graph of \cref{ex:phi} meets them (\lean{PhiCounterexample.lreachable}).
+
+\begin{theorem}[\lean{phiPlus\_square}]\label{thm:phiplus}
+Let $\G$ be reachable with linear processes and inert failed spawns. If
+$\G \cobwd \G'$ under \rl{undo-step} or \rl{undo-kill-recursive}, then
+$\Phi(\G)$ reaches, in at most one step, a graph $H$ with $\Phi(\G') \subseteq H$
+and $H\setminus\Phi(\G')$ garbage.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Take $H = \Phi(\G)\cap\G'$. On $\Phi(\G)$, the rule removes exactly
+$\mathcal R(k)\cap\Phi(\G)$: $\Phi(\G)$ contains the causes of its edges, so it
+sees the same producers, locations and remembered processes as $\G$. Next,
+$\Phi(\G')\subseteq\Phi(\G)$. The delicate case is a process on a node $m_g$
+that the step revived: its edge is not forgotten work of $m_g$, or it would have
+been removed. So it involves a remembered process, and with linear processes
+such an edge lies on the causal path to a process on an alive location, hence in
+$\Phi(\G)$. Finally, an edge of $H$ outside $\Phi(\G')$ is not a seed of
+$\Phi(\G')$. A case analysis on the shape of the step shows that it acts on a
+location that is dead in $\G'$, whose kill $\Phi(\G')$ keeps. For a spawn to a
+failed node this uses inertness. So the difference is garbage.
+\end{proof}
+
+Garbage cannot be avoided: in the spawn graph above, the spawn from the dead node
+is forgotten after the arrival is undone, but no rule may remove it. With the
+rule of \cref{thm:garbage}, \cref{thm:phiplus} fails on the eleven-edge run.
+\lean{tools/revival\_check.py} replays it, and checks the theorem's rule on every
+graph of up to five edges.
 
 %======================================================================
 \section{The Lean development}
@@ -1039,6 +1084,8 @@ File & Content \\
 \lean{Counterexample.lean} & the running example: counterexample and sanity checks \\
 \lean{Filters.lean} & the filters $\xi$, $\phi$ and the failure of their lemmas \\
 \lean{FiltersRepaired.lean} & acyclicity; the repaired filter $\xi^+$ \\
+\lean{PhiRepaired.lean} & recursive forgetting; the repaired filter $\Phi$ \\
+\lean{PhiRepairedExample.lean} & the graph of \cref{ex:phi} meets the hypotheses \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1052,8 +1099,8 @@ congruence are not modelled. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
-is the general result of~\cite{LanesePU20} and is not re-proved. The repair of
-$\phi$ (recursive forgetting), the precision argument for the
+is the general result of~\cite{LanesePU20} and is not re-proved. The precision
+argument for the
 non-cooperative semantics, and the converse of progress are left for future work.
 
 %======================================================================

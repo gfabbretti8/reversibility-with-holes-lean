@@ -36,7 +36,9 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
 | Repaired filter `ξ⁺` (keeps kills) commutes with `⇝nc` | `xiPlus_square` | ✅ proved |
-| Repaired `φ` up to garbage, rule of `CooperativeGC` | `tools/revival_check.py` | ❌ false (revival, 11 edges); fix checked to 6 edges, unproved |
+| Repaired `φ` up to garbage, rule of `CooperativeGC` | `tools/revival_check.py` | ❌ false (revival, 11 edges) |
+| Recursive forgetting: sound up to garbage, removes nothing remembered | `coopR_sound_mod_garbage`, `coopR_quiet` | ✅ proved |
+| Repaired filter `Φ` commutes with `⇝co` up to garbage | `phiPlus_square` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -180,16 +182,28 @@ died: `ξ⁺` keeps every kill edge and every edge touching an alive location. T
 may still hold consequences whose link to the failure went through a dropped
 edge; ordinary steps remove them, leaves first.
 
-**Repair of `φ`** (open). Keeping kills and closing `φ` downward closes the
-square up to garbage on small graphs, but the proof attempt found an 11-edge
-counterexample (`tools/revival_check.py`) that exposes a defect of the rule in
-`CooperativeGC.lean`: undoing a failure can remove the kill of another node `m`
-performed by a forgotten process, *reviving* `m` with work nobody remembers. The
-fix is recursive forgetting (when the removed set contains the kill of `m_g`,
-also remove the forgotten work of `m_g`); with it the square closes up to garbage
-on all graphs up to six edges and on the 11-edge run. Proving it needs the new
-rule's soundness and three invariants not yet in the Lean reachability (linear
-keys, keys located where they are read, inert failed spawns).
+**Repair of `φ`** (`PhiRepaired.lean`, `phiPlus_square`, proved). Keeping kills
+and closing `φ` downward is not enough with the rule of `CooperativeGC.lean`. An
+11-edge run (`tools/revival_check.py`) shows that undoing a failure can remove
+the kill of another node `m` performed by a forgotten process. That *revives* `m`
+with work nobody remembers.
+
+* **Rule** `CoopBwdR`, *recursive forgetting*: the removed set contains the kill,
+  is closed under consequences, and contains the forgotten work of every node
+  whose kill it contains. An edge is forgotten work of `m_g` if it involves a
+  process located at `m_g` and no remembered process. The rule is sound up to
+  garbage (`coopR_sound_mod_garbage`) and removes nothing remembered
+  (`coopR_quiet`).
+* **Filter** `Φ`: the least subgraph containing every kill, every edge involving a
+  process on an alive location, and every cause of its edges. It keeps every edge
+  involving a remembered process (`phiPlus_keeps_remembered`).
+* **Reachability** `LReachable`: concrete steps, plus *a process is consumed at
+  most once* and *a spawn to a failed node leaves an inert process*. The
+  six-edge counterexample meets it (`PhiCounterexample.lreachable`).
+* **Theorem** `phiPlus_square`: if `Ψ ↜co Ψ'` then `Φ(Ψ)` reaches in at most one
+  step some `H ⊇ Φ(Ψ')` with `H \ Φ(Ψ')` garbage. Garbage cannot be avoided: a
+  spawn from a dead node can be forgotten without any rule being able to remove
+  it.
 
 ## Modelling choices
 
@@ -217,6 +231,9 @@ RevHoles/Progress.lean        concrete edge shapes, progress
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
 RevHoles/FiltersRepaired.lean acyclicity; repaired filter ξ⁺ commutes with ↜nc
+RevHoles/PhiRepaired.lean     recursive forgetting; repaired filter Φ commutes with ↜co
+RevHoles/PhiRepairedExample.lean  the φ counterexample satisfies LReachable
+tools/revival_check.py        revival counterexample; check of recursive forgetting
 tools/filter_check.py         brute-force check of the filter lemmas on small graphs
 ```
 
@@ -231,5 +248,5 @@ lake build
 
 * State and prove the precision result: without redundancy, any sound
   non-cooperative rollback must undo every action that may depend on a hole.
-* Add recursive forgetting to the cooperative rule, re-prove soundness up to
-  garbage, and prove the repaired `φ` square.
+* Prove that recursive forgetting still always fires when the thesis says it
+  should (the analogue of progress for `CoopBwdR`).
