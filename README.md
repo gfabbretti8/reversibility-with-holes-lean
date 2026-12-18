@@ -12,6 +12,12 @@ over-approximation, and **cooperative**, where processes carry their causal past
 along. It then proves both sound with respect to an ideal **complete** semantics
 that never loses anything.
 
+## Paper
+
+[`paper/main.pdf`](paper/main.pdf) (LaTeX source in `paper/`) explains the
+formalization, what it found in the thesis and how it fixes it, with worked
+examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
+
 ## Status
 
 | Result in the thesis | Lean | Status |

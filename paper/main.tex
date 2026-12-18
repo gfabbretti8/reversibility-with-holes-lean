@@ -1,0 +1,709 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf,justification=raggedright,singlelinecheck=false]{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+
+\definecolor{removed}{RGB}{200,40,40}
+\definecolor{orphan}{RGB}{230,140,0}
+\definecolor{keep}{RGB}{60,60,60}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% notation
+\newcommand{\rl}[1]{\textup{\textsc{#1}}}
+\newcommand{\G}{\Psi}
+\newcommand{\edge}[2]{\langle #1 \twoheadrightarrow #2\rangle}
+\newcommand{\causes}{\prec}
+\newcommand{\pcauses}{\prec_{p}}
+\newcommand{\lean}[1]{\texttt{#1}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\Cn}{\mathcal{C}}
+\newcommand{\D}{\mathcal{D}}
+\newcommand{\cpbwd}{\rightsquigarrow_{\mathrm{cp}}}
+\newcommand{\ncbwd}{\rightsquigarrow_{\mathrm{nc}}}
+\newcommand{\cobwd}{\rightsquigarrow_{\mathrm{co}}}
+\newcommand{\Fh}{\F^{\mathsf{H}}}
+\newcommand{\Fs}{\F^{\star}}
+
+\title{Reversibility with Holes, Mechanized:\\
+What a Lean~4 Formalization Found in Chapter~5 of a PhD Thesis,\\ and How to Fix It}
+\author{Giovanni Fabbretti}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Causal-consistent reversibility lets a concurrent system undo any action whose
+consequences have already been undone. When a location fails, however, the causal
+information it hosted is lost, leaving \emph{holes} in the history. Chapter~5 of
+the author's PhD thesis~\cite{Fabbretti24thesis} (first presented
+in~\cite{FabbrettiLS24}) studies reversibility in this setting through a
+\emph{complete} semantics that never forgets, and two realistic semantics,
+\emph{non-cooperative} and \emph{cooperative}, that must cope with holes. We
+report on a mechanization of that chapter in Lean~4 and Mathlib~\cite{repo}. The
+axioms of causal consistency for the complete semantics and the soundness of the
+non-cooperative semantics are confirmed, although the latter's paper proof has a
+gap. The soundness of the cooperative semantics, however, is \emph{false} as
+stated: we give a ten-edge counterexample, checked by the proof assistant, in which
+the cooperative rule leaves behind an action whose cause it erased. We then
+repair the semantics in three steps, each machine-checked: a rule that is sound on
+the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
+notion of ``remembered'' under which undoing a failure never erases the history
+of a live process and always fires when the thesis says it should. The document is
+written to be read without the thesis at hand: every notion is illustrated on
+small examples.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+A reversible concurrent system can go backward as well as forward. The standard
+correctness criterion is \emph{causal consistency}~\cite{DanosK04}: an action can
+be undone exactly when everything that causally depends on it has been undone
+already. To decide this, a reversible system keeps a \emph{causal history}. In
+the setting of the thesis this history is a hypergraph $\G$: every forward step
+adds an edge recording which resources it consumed or read, and which it produced.
+
+Distributed systems complicate the picture, because locations (nodes) fail. The
+calculus studied in the thesis, a reversible distributed $\pi$-calculus with
+failures in the line of D$\pi$F~\cite{FrancalanzaH08,FabbrettiLS25}, lets
+locations be killed and later recreated. If the causal memory of a location is
+stored on the location itself, a failure destroys it. The history acquires
+\emph{holes}, and a backward step may no longer know what depended on the actions
+that disappeared.
+
+Chapter~5 of the thesis answers this question with three backward semantics:
+\begin{itemize}[nosep]
+  \item the \textbf{complete} semantics $\cpbwd$, an ideal reference that never loses
+    any information;
+  \item the \textbf{non-cooperative} semantics $\ncbwd$, where locations share no
+    causal information: undoing a failure forces an over-approximation, and
+    everything that \emph{may} have depended on the dead location is undone;
+  \item the \textbf{cooperative} semantics $\cobwd$, inspired by the MANETHO
+    protocol~\cite{ElnozahyZ92}, where processes carry copies of their causal past,
+    so that only what is truly forgotten needs to go.
+\end{itemize}
+Its main results are that $\cpbwd$ is causally consistent, proved through the
+axioms of Lanese, Phillips and Ulidowski~\cite{LanesePU20}, and that both
+realistic semantics are \emph{sound}: every backward step they take can be
+matched by a sequence of complete backward steps.
+
+\paragraph{This work.} We mechanized the graph-level content of the chapter in
+Lean~4~\cite{MouraU21} with Mathlib~\cite{mathlib20}. The development is
+about 1700 lines, contains no \lean{sorry}, and every theorem depends only on
+Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
+\lean{Quot.sound}). Our findings are:
+\begin{enumerate}[nosep]
+  \item The Loop Lemma, Square Property, Backward Transitions are Independent and
+    Well-Foundedness hold for the complete semantics (\cref{sec:complete}).
+  \item Theorem~5.7.2 (non-cooperative soundness) holds, but its paper proof hides
+    a subtlety: the set being removed changes as soon as a failure is undone. We
+    give a proof that removes a fixed set in reverse chronological order
+    (\cref{sec:noncoop}).
+  \item Theorem~5.7.3 (cooperative soundness) is false as stated
+    (\cref{sec:counterexample}).
+  \item The cooperative rule can be repaired. We prove soundness for a repaired rule,
+    soundness up to garbage for a gentler one, that undoing a failure never erases
+    a remembered process, and a progress theorem (\cref{sec:repair}).
+\end{enumerate}
+\Cref{tab:results} maps every claim to its Lean name.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Result & Lean name & Status \\
+\midrule
+Loop Lemma (5.7.1) & \lean{loop\_lemma}, \lean{loop\_lemma'} & proved \\
+Square Property & \lean{square\_property} & proved \\
+Backward Transitions are Independent & \lean{backward\_independent} & proved \\
+Well-Foundedness & \lean{wellFounded\_bwd} & proved \\
+Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound} & proved \\
+Cooperative soundness (Thm 5.7.3) & \lean{Counterexample.coop\_not\_sound} & \textbf{false} \\
+\midrule
+Undo lemma for closed edge sets & \lean{undo\_closed} & proved \\
+Soundness of the repaired rule $\Fs$ & \lean{coop\_fixed\_sound} & proved \\
+Soundness up to garbage & \lean{coop\_sound\_mod\_garbage} & proved \\
+Undoing a failure loses nothing remembered & \lean{undoKill\_keeps\_remembered} & proved \\
+Progress & \lean{progress} & proved \\
+\bottomrule
+\end{tabular}
+\caption{Results of Chapter~5 and of this work, with their names in the Lean
+development~\cite{repo}.}
+\label{tab:results}
+\end{table}
+
+%======================================================================
+\section{Causal hypergraphs}
+\label{sec:graphs}
+%======================================================================
+
+We work at the level of causal graphs. A reversible system
+$\G \triangleright \tilde\kappa : L$ pairs a graph with a configuration of
+processes, but in every backward rule of the chapter the configuration is
+determined by the graph: the processes removed are exactly those whose keys the
+removed edges produced. Nothing is lost for soundness by forgetting the
+configuration.
+
+\begin{definition}[Resources, edges, graphs]
+A \emph{resource} is either a process \emph{key} $\kappa$ or a \emph{location
+resource} $n_\lambda$, where $n$ is a location name and $\lambda\in\mathbb{Z}$ an
+incarnation number: $\lambda>0$ is a live incarnation, $n_{-\lambda}$ records the
+failure of incarnation $\lambda$, and $n_0$ stands for ``$n$ never existed''. An
+\emph{edge} $e = \edge{H}{T}$ has a finite head $H = e^H$ (resources read or
+consumed) and a finite tail $T = e^T$ (resources produced). A \emph{causal graph}
+$\G$ is a finite set of edges. In Lean: \lean{Res}, \lean{Edge}, \lean{Graph}.
+\end{definition}
+
+\begin{definition}[Causality]
+$a \causes_\G b$ is the transitive closure of ``some edge of $\G$ reads $a$ and
+produces $b$'' (\lean{Causes}). A location incarnation $n_\lambda$ is
+\emph{alive} in $\G$ if $\lambda>0$, it is initial or produced by some edge, and no
+edge of $\G$ reads $n_\lambda$ and writes $n_{-\lambda}$ (\lean{Alive}).
+\end{definition}
+
+The forward rules of the calculus each add one edge. Their shapes are listed in
+\cref{tab:shapes}. In most of the development we abstract them into four
+invariants every rule satisfies (\lean{ValidStep}): the edge produces something,
+everything it reads exists, everything it produces is fresh, and every live
+location it reads without rewriting is alive. Positive results proved for this
+abstraction hold for the concrete calculus. Only the progress theorem
+(\cref{sec:progress}) needs the exact shapes, which are formalized as
+\lean{Shape}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Rule & head & tail \\
+\midrule
+msg, bang, new, fork, spawn-c, create-f & keys, $n_\lambda$ & keys \\
+spawn-s (a spawn reaches $m$) & $\kappa$, $m_\gamma$ & $\kappa'$ \\
+spawn-f (a spawn is lost) & $\kappa$ & $\kappa'$ \\
+kill & $\kappa$, $n_\lambda$ & $\kappa'$, $n_{-\lambda}$ \\
+create-s ($n$ creates $m$) & $\kappa$, $n_\lambda$, $m_{-\gamma}$ & $\kappa'$, $m_{\gamma+1}$ \\
+\bottomrule
+\end{tabular}
+\caption{Shapes of the edges added by the forward rules of sD$\pi$FR. The
+process $\kappa'$ left by a kill is $\mathbf{0}$ and never acts.}
+\label{tab:shapes}
+\end{table}
+
+%----------------------------------------------------------------------
+\subsection{A running example}
+%----------------------------------------------------------------------
+
+We use a single run throughout. Locations are $\bot$ (alive from the start),
+$m$, $n$ and $q$ (initially non-existent). On $\bot$ run two processes:
+\[
+  \mathtt{create}(m, \mathbf 0) \qquad
+  \mathtt{create}(n, P), \quad
+  P = \mathtt{spawn}(m, R) \mid \big(\mathtt{create}(q, \mathtt{kill}\mid\mathbf 0) \mid \mathtt{kill}\big).
+\]
+Location $n$ sends a process to $m$, creates $q$, and both $q$ and $n$ are then
+killed. The ten forward steps produce the graph of \cref{tab:run}, drawn in
+\cref{fig:run}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Edge & Rule & Head & Tail \\
+\midrule
+$e_1$ & create-s: $\bot$ creates $m$ & $\kappa_1, \bot_1, m_0$ & $\kappa_{10}, m_1$ \\
+$e_2$ & create-s: $\bot$ creates $n$ & $\kappa_0, \bot_1, n_0$ & $\kappa_2, n_1$ \\
+$e_3$ & fork on $n$ & $\kappa_2, n_1$ & $\kappa_3, \kappa_5$ \\
+$e_4$ & fork on $n$ & $\kappa_5, n_1$ & $\kappa_4, \kappa_6$ \\
+$e_5$ & spawn-c on $n$ & $\kappa_3, n_1$ & $\kappa_7$ \\
+$e_6$ & spawn-s into $m$ & $\kappa_7, m_1$ & $\kappa_8$ \\
+$e_7$ & create-s: $n$ creates $q$ & $\kappa_4, n_1, q_0$ & $\kappa_9, q_1$ \\
+$e_8$ & fork on $q$ & $\kappa_9, q_1$ & $\kappa_{11}, \kappa_{12}$ \\
+$e_9$ & kill on $q$ & $\kappa_{11}, q_1$ & $\kappa_{13}, q_{-1}$ \\
+$e_{10}$ & kill on $n$ & $\kappa_6, n_1$ & $\kappa_{14}, n_{-1}$ \\
+\bottomrule
+\end{tabular}
+\caption{The running example. Lean checks that each edge is a valid forward step
+(\lean{Counterexample.reachable}) and an instance of a concrete rule
+(\lean{Counterexample.creachable}).}
+\label{tab:run}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  ev/.style={draw, rounded corners=2pt, minimum width=7mm, minimum height=5mm, font=\small, fill=white},
+  rm/.style={ev, draw=removed, very thick, text=removed},
+  orph/.style={ev, draw=orphan, very thick, dashed},
+  dep/.style={-{Stealth[length=2mm]}, thin},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
+  lane/.style={font=\small\itshape, anchor=east}]
+  % lanes
+  \foreach \y/\name in {0/{$\bot$}, -1.3/{$m$}, -2.6/{$n$}, -3.9/{$q$}} {
+    \draw[gray!40] (0.2,\y) -- (13.6,\y);
+    \node[lane] at (0.15,\y) {\name};
+  }
+  \node[ev]   (e1)  at (1.0,0)    {$e_1$};
+  \node[ev]   (e2)  at (2.2,0)    {$e_2$};
+  \node[rm]   (e3)  at (3.4,-2.6) {$e_3$};
+  \node[rm]   (e4)  at (4.8,-2.6) {$e_4$};
+  \node[orph] (e5)  at (6.2,-2.6) {$e_5$};
+  \node[ev]   (e6)  at (7.6,-1.3) {$e_6$};
+  \node[rm]   (e7)  at (9.0,-2.6) {$e_7$};
+  \node[orph] (e8)  at (10.4,-3.9){$e_8$};
+  \node[ev]   (e9)  at (11.8,-3.9){$e_9$};
+  \node[rm]   (e10) at (13.0,-2.6){$e_{10}$};
+  \draw[dep] (e1) to[bend right=10] node[lbl,pos=.6]{$m_1$} (e6);
+  \draw[dep] (e2) -- node[lbl]{$\kappa_2$} (e3);
+  \draw[dep] (e3) -- node[lbl]{$\kappa_5$} (e4);
+  \draw[dep] (e3) to[bend right=35] node[lbl]{$\kappa_3$} (e5);
+  \draw[dep] (e5) -- node[lbl]{$\kappa_7$} (e6);
+  \draw[dep] (e4) to[bend left=30] node[lbl]{$\kappa_4$} (e7);
+  \draw[dep] (e4.south) .. controls (7,-3.35) and (12,-3.35) .. node[lbl,pos=.75]{$\kappa_6$} (e10.south);
+  \draw[dep] (e7) -- node[lbl]{$\kappa_9,q_1$} (e8);
+  \draw[dep] (e8) -- node[lbl]{$\kappa_{11}$} (e9);
+\end{tikzpicture}
+\caption{The running example, one lane per location. An arrow $e\to e'$ means
+that $e'$ reads a resource produced by $e$; reads of $n_1$ produced by $e_2$ are
+omitted. In red, the edges removed by the cooperative rule when undoing the
+failure of $n_1$ (\cref{sec:counterexample}); dashed in orange, survivors whose
+cause has been removed.}
+\label{fig:run}
+\end{figure}
+
+%======================================================================
+\section{The complete semantics}
+\label{sec:complete}
+%======================================================================
+
+\begin{definition}[Complete backward step]
+$\G \cpbwd \G \setminus \{e\}$ if $e\in\G$, every live location read by $e$
+(and not rewritten by it) is alive in $\G$, and nothing produced by $e$ has
+caused anything in $\G$ (\lean{CompleteBwd}).
+\end{definition}
+
+The only requirement to undo an action is that its consequences are gone. In
+particular a kill can be undone, which brings its location back to life. The
+chapter proves that $\cpbwd$ is causally consistent by checking the four axioms
+of~\cite{LanesePU20}. All four are confirmed in \lean{Complete.lean}:
+\begin{itemize}[nosep]
+\item \textbf{Loop Lemma}: a forward step adding $e$ can be undone by a complete
+  step removing $e$, and conversely every complete step from a reachable graph is
+  undone by a forward step.
+\item \textbf{Square Property}: two concurrent steps from the same graph can be
+  performed in either order and reach the same graph.
+\item \textbf{Backward Transitions are Independent}: two distinct complete backward
+  steps from a reachable graph are always concurrent.
+\item \textbf{Well-Foundedness}: there is no infinite backward sequence (each step
+  removes an edge).
+\end{itemize}
+The general theorem that these axioms imply causal consistency is not re-proved.
+
+%======================================================================
+\section{Non-cooperative soundness: a gap and a cleaner proof}
+\label{sec:noncoop}
+%======================================================================
+
+In the non-cooperative semantics no location knows the causal past of another. When
+a failure is undone, anything that \emph{may} depend on a dead location must be
+undone with it.
+
+\begin{definition}[Consequences of failures]
+$\Cn(\G)$ is the set of edges of $\G$ producing something caused by a location
+incarnation $n_\lambda$ that has been killed in $\G$ (\lean{Cons}). Rule
+\rl{undo-failures} takes $\G \ncbwd \G\setminus\Cn(\G)$. The non-cooperative
+semantics also includes ordinary undo steps for non-kill edges (\lean{NCBwd}).
+\end{definition}
+
+\begin{theorem}[5.7.2, \lean{nc\_sound}]
+If $\G$ is reachable and $\G\ncbwd\G'$, then $\G \cpbwd^* \G'$.
+\end{theorem}
+
+The paper proof goes by induction on $|\Cn(\G)|$: pick an edge $e$ of $\Cn(\G)$ with
+no consequences, undo it with a complete step, and apply the induction hypothesis
+to $\G\setminus\{e\}$. This silently assumes
+$\Cn(\G\setminus\{e\}) = \Cn(\G)\setminus\{e\}$, which fails when $e$ is a kill.
+
+\begin{example}[The induction does not go through]
+\label{ex:gap}
+Let $\G$ contain $e_2$ (creation of $n_1$), a fork $f = \edge{\kappa_2, n_1}{\kappa_3,\kappa_5}$
+on $n$, and the kill $k = \edge{\kappa_5, n_1}{\kappa_{14}, n_{-1}}$.
+Then $\Cn(\G) = \{f, k\}$: both produce something caused by $n_1$, which is
+killed. The kill $k$ has no consequences, so the paper argument may remove it
+first. But in $\G\setminus\{k\}$ the location $n_1$ is alive again, so
+$\Cn(\G\setminus\{k\}) = \emptyset$. The induction hypothesis now says nothing
+about $f$, which still has to go.
+\end{example}
+
+The fix is to keep the target set fixed and to choose the order carefully.
+
+\begin{lemma}[Undo lemma, \lean{undo\_closed}]
+Let $\G$ be reachable and $D\subseteq\G$ be \emph{closed}:
+(i) under consequences: if $d\in D$ and $e\in\G$ reads something $d$ produced,
+then $e\in D$; and (ii) under failures of read locations: if $d\in D$ needs $n_\lambda$
+alive and $k\in\G$ kills $n_\lambda$, then $k\in D$. Then
+$\G\cpbwd^*\G\setminus D$.
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Replay the forward history of $\G$ and undo the edges of $D$ in \emph{reverse
+chronological order}. When the most recent remaining edge $e\in D$ is undone,
+everything that read its products is later than $e$, hence in $D$ by (i), and
+already removed. Every location $e$ read was alive when $e$ fired, and any later
+kill of that location is in $D$ by (ii) and already removed.
+\end{proof}
+
+$\Cn(\G)$ is closed: (i) holds because producers are unique, and (ii) because every
+kill edge belongs to $\Cn(\G)$. Theorem~5.7.2 is then a one-line instance. In
+\cref{ex:gap} the reverse chronological order removes $k$, then $f$, and the
+target $\{f,k\}$ does not change along the way.
+
+%======================================================================
+\section{Cooperative soundness fails}
+\label{sec:counterexample}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{The cooperative semantics}
+%----------------------------------------------------------------------
+
+In the cooperative semantics, processes carry their causal past, so a failure only
+destroys what no living process remembers. The thesis formalizes this as
+follows.
+\begin{itemize}[nosep]
+\item $loc(\kappa,\G)$ is the location of key $\kappa$: the location in the tail of
+  the edge producing $\kappa$ if there is one, otherwise the location it read
+  (\lean{LocOf}). In the running example, $loc(\kappa_4) = n_1$,
+  $loc(\kappa_9) = q_1$ and $loc(\kappa_8) = m_1$.
+\item $\pcauses$ is causality restricted to keys (\lean{ProcCauses}).
+\item $\kappa$ is \emph{remembered} if some $\kappa'$ with $\kappa \pcauses \kappa'$
+  sits on an alive location; $n_\lambda$ is remembered if some remembered key sits
+  on it (\lean{Remembered}, \lean{LocRemembered}).
+\item $\F_{n_\lambda}(\G) = \{ e\in\G \mid \exists k\in e.\ loc(k)=n_\lambda,\
+  k \text{ not remembered}\}$: edges mentioning a forgotten process of $n_\lambda$.
+\item $\Cn_{n_{-\lambda}}(\G)$: edges producing something caused by the failure
+  $n_{-\lambda}$.
+\end{itemize}
+Rule \rl{undo-kill-cooperative} undoes the kill $k$ of $n_\lambda$ when
+$n_\lambda$ is dead and remembered and no later incarnation of $n$ is remembered.
+It removes $\F_{n_\lambda}(\G)$, $k$ and $\Cn_{n_{-\lambda}}(\G)$ (\lean{CoopBwd}).
+The thesis then states:
+
+\begin{quote}
+\textbf{Theorem 5.7.3.} If $S \cobwd S'$ then $S \cpbwd^* S'$.
+\end{quote}
+
+%----------------------------------------------------------------------
+\subsection{The counterexample}
+%----------------------------------------------------------------------
+
+\begin{example}[Undoing the failure of $n_1$]
+\label{ex:counter}
+Take the running example and undo the failure $e_{10}$ of $n_1$.
+\begin{enumerate}[nosep]
+\item \emph{The rule applies.} $n_1$ is dead ($e_{10}$). It is remembered:
+  $loc(\kappa_3) = n_1$ and $\kappa_3 \pcauses \kappa_7 \pcauses \kappa_8$, which sits on
+  the alive $m_1$. There is no later incarnation of $n$.
+\item \emph{Who is forgotten.} The keys located on $n_1$ are
+  $\kappa_2,\kappa_3,\kappa_4,\kappa_5,\kappa_6,\kappa_7$. Keys $\kappa_2$, $\kappa_3$ and
+  $\kappa_7$ reach $\kappa_8$, so they are remembered. Key $\kappa_4$ is forgotten: its
+  descendants $\kappa_9,\kappa_{11},\kappa_{12}$ sit on the dead $q_1$, and $\kappa_{13}$
+  on $q_{-1}$. Key $\kappa_6$ is forgotten too, and so is $\kappa_5$, whose descendants
+  are those of $\kappa_4$ and $\kappa_6$.
+\item \emph{What is removed.} $\F_{n_1} = \{e_3, e_4, e_7, e_{10}\}$: $e_7$ mentions
+  $\kappa_4$, and $e_3$ mentions $\kappa_5$ in its tail. $\Cn_{n_{-1}}$ is empty.
+\item \emph{What survives.} $e_8$ mentions only $\kappa_9,\kappa_{11},\kappa_{12}$, all
+  located on $q_1$, not on $n_1$. So $e_8$ survives, but it reads $\kappa_9$ and $q_1$,
+  whose only producer $e_7$ is gone.
+\end{enumerate}
+\end{example}
+
+No sequence of complete steps can produce such a graph. A complete step only
+removes edges without consequences, so every graph it reaches from a reachable one
+is \emph{head-closed}: everything an edge reads is initial or produced by an edge
+(\lean{complete\_reach\_headClosed}). The graph left by the cooperative step is not
+head-closed.
+
+\begin{theorem}[\lean{Counterexample.coop\_not\_sound}]
+There exist a reachable graph $\G$ and a cooperative step $\G\cobwd\G'$ such that
+$\G\not\cpbwd^*\G'$.
+\end{theorem}
+
+Lean checks every fact of \cref{ex:counter} by computation (\lean{decide}),
+including the closure argument showing that no descendant of $\kappa_4$ is alive.
+
+\paragraph{Where the paper proof breaks.} The proof in the appendix of the thesis
+proceeds by induction on $|\F_{n_\lambda}(\G)|$, writing $\F = \F_0\oplus e$ with
+$e$ ``a leaf''. But $e$ is a leaf \emph{of $\F$}, while \rl{undo-step-complete}
+needs a leaf \emph{of the whole graph}. In \cref{ex:counter}, $e_7$ is maximal in
+$\F_{n_1}$, but $e_8$ depends on it from outside $\F_{n_1}$.
+
+\paragraph{Readings of ``$k\in e$''.} The definition of $\F$ leaves open whether
+$k\in e$ means head, tail or both. The counterexample does not depend on it:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Reading & $\F_{n_1}$ & Orphaned survivor \\
+\midrule
+head $\cup$ tail (literal; used in Lean) & $e_3, e_4, e_7, e_{10}$ & $e_8$ (no $e_7$), $e_5$ (no $e_3$) \\
+head only (matches the filter $\phi$) & $e_4, e_7, e_{10}$ & $e_8$ \\
+tail only & $e_3, e_4, e_{10}$ & $e_5$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The second failure, a fork removed because \emph{one} of its children is forgotten,
+was checked by hand only.
+
+%======================================================================
+\section{Repairing the cooperative semantics}
+\label{sec:repair}
+%======================================================================
+
+The orphans in \cref{ex:counter} are not interesting work: everything on $q$
+happened on a dead location and reached nobody. The thesis' filter $\phi$ would
+drop them anyway. The problem is that the rule removes the cause and keeps the
+effect. We present three repairs of increasing precision.
+
+%----------------------------------------------------------------------
+\subsection{Repair 1: a closed set, sound on the nose}
+%----------------------------------------------------------------------
+
+\begin{definition}
+$\Fh_{n_\lambda}(\G)$ is the set of edges whose \emph{head} contains a forgotten
+key located at $n_\lambda$: the actions \emph{performed} by forgotten processes
+(\lean{ForgottenH}). $\Fs$ is the least set containing $\Fh_{n_\lambda}(\G)$ and the
+kill $k$ that is closed in the sense of the undo lemma (\lean{ForgottenStar}).
+\end{definition}
+
+The head reading no longer removes $e_3$ in \cref{ex:counter}, because $e_3$ is
+performed by the remembered $\kappa_2$. The closure adds $e_8$ and $e_9$, the work
+done on $q$ (\lean{Counterexample.fixed\_removes\_q}), and it contains
+$\Cn_{n_{-\lambda}}(\G)$ (\lean{consOf\_subset\_forgottenStar}).
+
+\begin{theorem}[\lean{coop\_fixed\_sound}]
+With the rule removing $\Fs$, every cooperative step from a reachable graph is
+matched by complete steps.
+\end{theorem}
+
+The proof is an instance of the undo lemma. Closure condition (ii), however, has a
+cost.
+
+\begin{example}[Over-removal]
+\label{ex:over}
+A forgotten process on $n$ spawns a process into $m$. Later, $m$ is killed by its
+own, unrelated, process, and recreated as $m_2$, which now hosts live processes.
+The spawn into $m_1$ is in $\Fs$. Undoing it with complete steps requires $m_1$
+alive, so $\Fs$ must also contain the kill of $m_1$, and then the recreation
+$m_2$ and everything on it. The repaired rule is sound, but it erases live work
+that has nothing to do with $n$.
+\end{example}
+
+%----------------------------------------------------------------------
+\subsection{Repair 2: soundness up to garbage}
+%----------------------------------------------------------------------
+
+In \cref{ex:over} the spawn into $m_1$ is invisible: $m_1$ is gone, and nothing that
+happened there ever left it. Following this intuition, we stop closing under
+failures and allow the result to differ from a complete one by such invisible
+work.
+
+\begin{definition}[Garbage, \lean{Garbage}]
+A set $X\subseteq H$ of edges is \emph{garbage} in $H$ when
+\begin{enumerate}[nosep]
+  \item \emph{nothing exited it}: no edge of $H\setminus X$ reads anything produced by
+    $X$;
+  \item \emph{it is stuck behind a death}: from every edge of $X$, following
+    consequences and failures of locations used, one reaches an edge of $X$ that
+    acted on a location whose failure is still recorded in $H$, outside $X$.
+\end{enumerate}
+\end{definition}
+
+The rule now removes $\D$, the closure of $\Fh_{n_\lambda}(\G)\cup\{k\}$ under
+consequences only (\lean{ForgottenD}, \lean{CoopBwdGC}).
+
+\begin{theorem}[\lean{coop\_sound\_mod\_garbage}]
+If $\G$ is reachable and $\G\cobwd\G'$, there is $H$ such that $\G\cpbwd^* H$,
+$\G'\subseteq H$, and $H\setminus\G'$ is garbage in $H$.
+\end{theorem}
+
+In words, a cooperative step is a complete derivation followed by garbage
+collection. The witness $H$ removes $\D_0$, the largest part of $\D$ that the
+complete semantics \emph{can} remove: the edges whose entire upward cone, through
+consequences and failures of read locations, stays inside $\D$. $\D_0$ is closed,
+so the undo lemma applies. The leftover $\D\setminus\D_0$ is garbage, because the
+first edge where a cone leaves $\D$ must be a failure: $\D$ is already closed under
+consequences. In \cref{ex:over} the garbage is the spawn into $m_1$ together with
+whatever it fed on $m_1$, and $m_2$ is untouched.
+
+%----------------------------------------------------------------------
+\subsection{Repair 3: remembering over full causality}
+%----------------------------------------------------------------------
+
+Is the garbage really unobservable? It is if no remembered process lost its
+history. With remembering defined through $\pcauses$, that can fail.
+
+\begin{example}[A visitor forgets the creator of its host]
+\label{ex:visitor}
+In the running example, let a process living on the alive $m_1$ spawn into $q_1$
+before $q$ dies, and let that visitor spawn back to $m_1$, where it is still alive.
+Under $\pcauses$, $\kappa_4$ (the creator of $q$) is still forgotten, since the visitor
+is not one of its key-descendants. So $e_7$ is removed, and closing under consequences
+removes the visitor's stay on $q$ and its return to $m_1$: a live process loses the
+edge that created it. Under full causality $\causes$, $\kappa_4 \causes q_1 \causes
+\text{visitor} \causes \text{return}$, so $\kappa_4$ is remembered and $e_7$ stays.
+\end{example}
+
+This is the mechanism the thesis describes in prose: processes carry ``the causal
+past of those processes that created the locations they have transited on''.
+
+\begin{definition}
+A resource $r$ is \emph{remembered} (\lean{RememberedC}) if $r$ itself, or some
+$r'$ with $r\causes r'$, is a process on an alive location. An edge is \emph{quiet}
+if nothing it produced is remembered (\lean{Quiet}). Rule
+\rl{undo-kill-cooperative} now requires $n_\lambda$ remembered and the kill $k$
+quiet, and removes $\D$ computed with this notion.
+\end{definition}
+
+\begin{theorem}[\lean{undoKill\_keeps\_remembered}]\sloppy
+Every edge removed by \rl{undo-kill-cooperative}, and so every edge of the
+garbage, is quiet. Each process with an alive descendant keeps the edge that
+created it.
+\end{theorem}
+
+Removing an edge that \emph{consumed} a remembered process is harmless: it hands
+the process back. The guarantee is about producers, and its proof is a short
+induction over the closure. Seeds are performed by a forgotten process, so their
+products descend from it. Consequences only extend causal chains.
+
+The quietness premise replaces the thesis' ``no later incarnation of $n$ is
+remembered'', and it is stricter in one case.
+
+\begin{example}[An idle re-creation]
+After $n_1$ dies, some process recreates $n$ as $n_2$ with an idle process
+$\kappa_c$ on it. With strict $\pcauses$-descendants, $\kappa_c$ has no descendant, so
+$n_2$ is not remembered and the thesis lets the rule undo the failure of $n_1$.
+This undoes the re-creation and erases the live $\kappa_c$. With the definition
+above, $\kappa_c$ is itself a process on an alive location, the kill is not quiet,
+and the rule does not fire.
+\end{example}
+
+%----------------------------------------------------------------------
+\subsection{Progress}
+\label{sec:progress}
+%----------------------------------------------------------------------
+
+A stricter premise could make the rule useless. It does not: on graphs built by
+the concrete rules of \cref{tab:shapes} (\lean{CReachable}), the thesis' condition,
+read with the remembering of Repair~3, implies quietness.
+
+\begin{theorem}[\lean{progress}]
+Let $\G$ be built by concrete sD$\pi$FR steps and $k$ the kill of $n_\lambda$. If
+$n_\lambda$ is remembered and no later incarnation $n_{\lambda'}$, $\lambda'>\lambda$,
+is remembered, then \rl{undo-kill-cooperative} fires on $k$.
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Suppose an alive process $\kappa^\ast$ is caused by something $k$ produced. The
+process left by a kill is $\mathbf 0$ and never acts, so the causal path starts at
+$n_{-\lambda}$. Only create-s reads a dead incarnation, so the next step re-creates
+$n$. Follow the path one edge at a time (\lean{trail\_step}). Each step either
+lands on a process hosted by a later incarnation $n_{\lambda'}$, which then causes
+$\kappa^\ast$ and is remembered, or moves to another incarnation of $n$: the next
+re-creation, or the failure of a later one. The shapes guarantee there is no third
+case (\lean{trail\_later}).
+\end{proof}
+
+The rule therefore fires whenever the thesis' rule would. We expect the converse,
+that a quiet kill has no remembered later incarnation, but have not proved it.
+The premises are not vacuous: on the running example the refined rule fires
+(\lean{Counterexample.gc\_step}).
+
+%======================================================================
+\section{The Lean development}
+\label{sec:lean}
+%======================================================================
+
+The repository~\cite{repo} uses Lean~4.37 and the matching Mathlib release.
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+File & Content \\
+\midrule
+\lean{Graph.lean} & resources, hypergraphs, forward and backward rules, invariants \\
+\lean{Complete.lean} & Loop Lemma, SP, BTI, WF \\
+\lean{Closed.lean} & undo lemma for closed edge sets \\
+\lean{NonCooperative.lean} & Theorem 5.7.2 \\
+\lean{Cooperative.lean} & the thesis' cooperative rule; head-closedness \\
+\lean{CooperativeFixed.lean} & Repair 1 \\
+\lean{CooperativeGC.lean} & Repairs 2 and 3 \\
+\lean{Progress.lean} & concrete edge shapes, progress \\
+\lean{Counterexample.lean} & the running example: counterexample and sanity checks \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Modelling choices.} Where the thesis is ambiguous we made the following
+choices, all documented in the sources. Systems are represented by their graphs.
+Aliveness and death of locations are read off the graph, since their definitions
+are commented out in the thesis sources. A first creation reads the ``never
+existed'' resource $m_0$. The configuration part of a system and structural
+congruence are not modelled. Concrete examples are checked by \lean{decide},
+never \lean{native\_decide}.
+
+\paragraph{Not covered.} The derivation of causal consistency from the four axioms
+is the general result of~\cite{LanesePU20} and is not re-proved. The filters $\xi$
+and $\phi$ and the lemmas stating that they commute with backward steps, the
+precision argument for the non-cooperative semantics, and the converse of progress
+are left for future work.
+
+%======================================================================
+\section{Conclusion}
+%======================================================================
+
+Mechanizing a chapter of a thesis is a good way to read it closely. The positive
+results about the complete and non-cooperative semantics are confirmed. The
+induction behind Theorem~5.7.2 needed a fixed target and a careful order, and this
+became a reusable undo lemma. The cooperative semantics was the interesting part.
+Its soundness theorem is false as stated because the rule removes a cause without
+its effects. The repair clarified what the semantics was meant to do: it removes
+only work that is either undoable or invisible. It never removes the history of a
+live process, provided that ``remembered'' follows full causality, so that a
+process visiting a location remembers who created it. Finally, it can always act
+when the thesis says it should.
+
+\paragraph{Acknowledgements.} The Lean development and this report were produced
+with the assistance of an AI coding assistant (Claude, by Anthropic), under the
+author's direction and review.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
