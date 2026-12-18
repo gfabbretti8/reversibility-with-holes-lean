@@ -12,6 +12,7 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage{enumitem}
+\usepackage{mathpartir}
 \usepackage[hidelinks]{hyperref}
 \usepackage{cleveref}
 
@@ -71,8 +72,8 @@ repair the semantics in three steps, each machine-checked: a rule that is sound 
 the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
 of a live process and always fires when the thesis says it should. The document is
-written to be read without the thesis at hand: every notion is illustrated on
-small examples.
+self-contained: it recalls the calculus, the three semantics and every
+definition it uses, and illustrates them on a single small run.
 \end{abstract}
 
 \tableofcontents
@@ -159,16 +160,68 @@ development~\cite{repo}.}
 \end{table}
 
 %======================================================================
-\section{Causal hypergraphs}
+\section{Background: the calculus and its causal histories}
 \label{sec:graphs}
 %======================================================================
 
-We work at the level of causal graphs. A reversible system
-$\G \triangleright \tilde\kappa : L$ pairs a graph with a configuration of
-processes, but in every backward rule of the chapter the configuration is
-determined by the graph: the processes removed are exactly those whose keys the
-removed edges produced. Nothing is lost for soundness by forgetting the
-configuration.
+This section recalls everything from the thesis that the rest of the paper uses:
+the calculus, its reversible forward semantics, and the causal graphs it builds.
+We follow the thesis' notation.
+
+%----------------------------------------------------------------------
+\subsection{The calculus sD$\pi$FR}
+%----------------------------------------------------------------------
+
+The calculus is a $\pi$-calculus distributed over named \emph{locations}, which
+can fail and be recreated. Processes are given by
+\[
+\begin{array}{rcl}
+  P,Q & ::= & \mathbf 0 \mid \bar x\langle\tilde v\rangle.P \mid x(\tilde u).P \mid\ !x(\tilde u).P
+  \mid \nu w\,P \mid \mathtt{if}\ r=s\ \mathtt{then}\ P\ \mathtt{else}\ Q \mid P\mid Q\\[2pt]
+  && \mid\ \mathtt{spawn}(n,P) \mid \mathtt{kill} \mid \mathtt{create}(n,P)
+\end{array}
+\]
+The first line is the $\pi$-calculus with matching and replicated input. The
+second line adds distribution: $\mathtt{spawn}(n,P)$ sends $P$ to run at location
+$n$, $\mathtt{kill}$ stops the location it runs on (a programmed stop or a crash),
+and $\mathtt{create}(n,P)$ creates location $n$, or recreates it after a failure,
+and starts $P$ there.
+
+Locations have \emph{incarnations}. A \emph{network} $\Sigma$ maps each location
+name to an integer, finitely many of them non-zero: $\Sigma(n)=\lambda>0$ means
+that $n$ is alive in its $\lambda$-th incarnation, $\Sigma(n)=-\lambda$ that
+incarnation $\lambda$ was killed, and $\Sigma(n)=0$ that $n$ never existed. We
+write $n_\lambda$ for incarnation $\lambda$ of $n$; it is \emph{alive} in $\Sigma$
+if $\Sigma(n)=\lambda>0$, and $n$ is \emph{dead} if $\Sigma(n)\le 0$. A distinguished
+location $\bot$ is alive from the start.
+
+A \emph{configuration} is a parallel composition $L ::= \mathbf 0 \mid [P]_{n_\lambda}
+\mid \langle m, P\rangle \mid \langle\mathbf 0\rangle \mid L\parallel L$ of
+\emph{located processes} $[P]_{n_\lambda}$, running on incarnation $\lambda$ of $n$,
+and of \emph{spawn messages} $\langle m,P\rangle$ in transit towards $m$
+($\langle\mathbf 0\rangle$ is a lost message).
+
+The standard semantics is a relation $\Sigma; L \to_{R,W} \Sigma'; L'$, where $R$
+is the set of location incarnations the step \emph{reads} and $W$ the set it
+\emph{writes}. Its rules are summarized in \cref{tab:shapes}. Every rule acting
+on $[\cdot]_{n_\lambda}$ requires $n_\lambda$ alive. Rule \rl{msg} lets an output
+and an input on the same channel and location communicate; \rl{bang}, \rl{new},
+\rl{fork} unfold replication, restriction and parallel composition. A spawn
+first \emph{commits} (\rl{spawn-c}), turning into a message; the message then
+either \emph{succeeds} (\rl{spawn-s}) if its target $m_\gamma$ is alive, or
+\emph{fails} (\rl{spawn-f}). Rule \rl{kill} sets $\Sigma(n)$ from $\lambda$ to
+$-\lambda$ and leaves $[\mathbf 0]_{n_\lambda}$. Rule \rl{create-s} applies when
+$m$ is dead with $\Sigma(m)=-\gamma$ (so $\gamma=0$ for a first creation): it sets
+$\Sigma(m)=\gamma+1$ and starts $[P]_{m_{\gamma+1}}$. Rule \rl{create-f} is a
+creation that fails: the creator becomes $\mathbf 0$.
+
+%----------------------------------------------------------------------
+\subsection{Reversible systems and causal hypergraphs}
+%----------------------------------------------------------------------
+
+To go backward, each process is tagged with a fresh \emph{key} $\kappa$, and the
+network is replaced by a \emph{causal graph} that records, for every step, what
+it used and what it produced.
 
 \begin{definition}[Resources, edges, graphs]
 A \emph{resource} is either a process \emph{key} $\kappa$ or a \emph{location
@@ -180,40 +233,85 @@ consumed) and a finite tail $T = e^T$ (resources produced). A \emph{causal graph
 $\G$ is a finite set of edges. In Lean: \lean{Res}, \lean{Edge}, \lean{Graph}.
 \end{definition}
 
+A \emph{reversible system} $\G \triangleright \tilde\kappa : L$ pairs a causal
+graph with a configuration whose processes carry the keys $\tilde\kappa$.
+
 \begin{definition}[Causality]
-$a \causes_\G b$ is the transitive closure of ``some edge of $\G$ reads $a$ and
-produces $b$'' (\lean{Causes}). A location incarnation $n_\lambda$ is
-\emph{alive} in $\G$ if $\lambda>0$, it is initial or produced by some edge, and no
-edge of $\G$ reads $n_\lambda$ and writes $n_{-\lambda}$ (\lean{Alive}).
+\emph{Causality} $\causes_\G$ is the least transitive relation on resources such
+that $\alpha \causes_\G \beta$ whenever some $e\in\G$ has $\alpha\in e^H$ and
+$\beta\in e^T$ (\lean{Causes}). A key $\kappa$ is \emph{active} if $\kappa\causes_\G\alpha$
+for no $\alpha$: the process has not acted yet. The network recorded by $\G$ is
+$\Sigma(\G) = \{n\mapsto\lambda \mid n_\lambda \text{ produced by an edge of } \G,\
+\nexists\lambda'.\ n_\lambda \causes_\G n_{\lambda'}\}$.
 \end{definition}
 
-The forward rules of the calculus each add one edge. Their shapes are listed in
-\cref{tab:shapes}. In most of the development we abstract them into four
-invariants every rule satisfies (\lean{ValidStep}): the edge produces something,
-everything it reads exists, everything it produces is fresh, and every live
-location it reads without rewriting is alive. Positive results proved for this
-abstraction hold for the concrete calculus. Only the progress theorem
-(\cref{sec:progress}) needs the exact shapes, which are formalized as
-\lean{Shape}.
+A forward step runs a standard step on active processes and adds one edge:
+\[
+\inferrule*[lab=fwd-step]{
+  \G \vdash \tilde\kappa : \mathsf{active} \\
+  \Sigma(\G); L \to_{R,W} \Sigma'; L' \\
+  \tilde\kappa' \text{ fresh} \\
+  e = \edge{R\cup\tilde\kappa}{W\cup\tilde\kappa'}
+}{
+  \G \triangleright \tilde\kappa : L \ \longrightarrow\
+  \nu\tilde\kappa'.\,(\G \cup \{e\}) \triangleright \tilde\kappa : L \parallel \tilde\kappa' : L'
+}
+\]
+(closed under parallel composition, restriction and structural congruence). The
+processes $\tilde\kappa$ that acted stay in the configuration, now inactive, so
+that a backward step can restore them. For example, a fork of
+$[P\mid Q]_{n_\lambda}$ with key $\kappa$ adds the edge
+$\edge{\kappa, n_\lambda}{\kappa', \kappa''}$ and the processes
+$\kappa' : [P]_{n_\lambda}$ and $\kappa'' : [Q]_{n_\lambda}$. The shape of the edge
+added by each rule is given in \cref{tab:shapes}.
 
 \begin{table}[t]
 \centering
 \small
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}llll@{}}
 \toprule
-Rule & head & tail \\
+Rule & Effect & Head & Tail \\
 \midrule
-msg, bang, new, fork, spawn-c, create-f & keys, $n_\lambda$ & keys \\
-spawn-s (a spawn reaches $m$) & $\kappa$, $m_\gamma$ & $\kappa'$ \\
-spawn-f (a spawn is lost) & $\kappa$ & $\kappa'$ \\
-kill & $\kappa$, $n_\lambda$ & $\kappa'$, $n_{-\lambda}$ \\
-create-s ($n$ creates $m$) & $\kappa$, $n_\lambda$, $m_{-\gamma}$ & $\kappa'$, $m_{\gamma+1}$ \\
+msg & communication on $n_\lambda$ & $\kappa_1, \kappa_2, n_\lambda$ & $\kappa_1', \kappa_2'$ \\
+bang, new, fork & local step on $n_\lambda$ & $\kappa, n_\lambda$ & keys \\
+spawn-c & $\mathtt{spawn}(m,P)$ on $n_\lambda$ becomes $\langle m,P\rangle$ & $\kappa$, $n_\lambda$ & $\kappa'$ \\
+spawn-s & $\langle m,P\rangle$ becomes $[P]_{m_\gamma}$, $m_\gamma$ alive & $\kappa$, $m_\gamma$ & $\kappa'$ \\
+spawn-f & $\langle m,P\rangle$ is lost & $\kappa$ & $\kappa'$ \\
+kill & $n_\lambda$ fails & $\kappa$, $n_\lambda$ & $\kappa'$, $n_{-\lambda}$ \\
+create-s & $n_\lambda$ creates $m_{\gamma+1}$ & $\kappa$, $n_\lambda$, $m_{-\gamma}$ & $\kappa'$, $m_{\gamma+1}$ \\
+create-f & a creation on $n_\lambda$ fails & $\kappa$, $n_\lambda$ & $\kappa'$ \\
 \bottomrule
 \end{tabular}
-\caption{Shapes of the edges added by the forward rules of sD$\pi$FR. The
-process $\kappa'$ left by a kill is $\mathbf{0}$ and never acts.}
+\caption{Forward rules of sD$\pi$FR and the edges they add (\lean{Shape}). Keys in
+the tail are fresh. The process $\kappa'$ left by a kill is $\mathbf{0}$ and never
+acts. A first creation reads $m_0 = m_{-0}$.}
 \label{tab:shapes}
 \end{table}
+
+\paragraph{Initial resources and reachability.} A run starts from a set $I$ of
+initial resources: the keys of the initial processes, the initial incarnations
+(here $\bot_1$), and $m_0$ for every location that does not exist yet. A graph is
+\emph{reachable} if it is obtained from $\emptyset$ by forward steps
+(\lean{Reachable}).
+
+\paragraph{Working with graphs only.} In every backward rule of the chapter the
+configuration is determined by the graph: the processes removed are exactly those
+whose keys the removed edges produced, and those restored are the ones the
+removed edges consumed. Nothing is lost for soundness by forgetting the
+configuration, so we work with graphs. Moreover, in most of the development we
+abstract the rules of \cref{tab:shapes} into four invariants every forward step
+satisfies (\lean{ValidStep}): the edge produces something, everything it reads is
+initial or already produced, everything it produces is fresh, and every live
+location it reads without rewriting is alive. Positive results proved for this
+abstraction hold for the concrete calculus. Only the progress theorem
+(\cref{sec:progress}) needs the exact shapes (\lean{Shape}).
+
+\begin{definition}[Alive and dead incarnations]
+An incarnation $n_\lambda$, $\lambda>0$, is \emph{dead} in $\G$ if some edge of $\G$
+reads $n_\lambda$ and writes $n_{-\lambda}$ (\lean{Killed}); this is the kill edge of
+$n_\lambda$. It is \emph{alive} in $\G$ if it is initial or produced by an edge of
+$\G$, and not dead (\lean{Alive}).
+\end{definition}
 
 %----------------------------------------------------------------------
 \subsection{A running example}
@@ -301,28 +399,74 @@ orange, a survivor whose cause has been removed.}
 \label{sec:complete}
 %======================================================================
 
+The complete semantics is an ideal reference: it assumes the whole causal graph
+is always available, even after failures, and its only requirement to undo an
+action is that the action's consequences are gone.
+
 \begin{definition}[Complete backward step]
-$\G \cpbwd \G \setminus \{e\}$ if $e\in\G$, every live location read by $e$
-(and not rewritten by it) is alive in $\G$, and nothing produced by $e$ has
-caused anything in $\G$ (\lean{CompleteBwd}).
+\[
+\inferrule*[lab=undo-step-complete]{
+  e\in\G \\
+  \forall n_\lambda\in e^H.\ \lambda>0 \wedge (\nexists \lambda'.\ n_{\lambda'}\in e^T) \Rightarrow n_\lambda \text{ alive in } \G \\
+  \forall \alpha\in e^T.\ \nexists\alpha'.\ \alpha\causes_\G\alpha'
+}{
+  \G \cpbwd \G\setminus\{e\}
+}
+\]
+The second premise asks every live location read by $e$, and not rewritten by
+it, to be alive; the third asks that nothing produced by $e$ has caused anything.
+In Lean: \lean{CanUndo}, \lean{CompleteBwd}. At the level of systems the step also
+removes the processes with keys in $e^T$ from the configuration, and the processes
+with keys in $e^H$ become active again.
 \end{definition}
 
-The only requirement to undo an action is that its consequences are gone. In
-particular a kill can be undone, which brings its location back to life. The
-chapter proves that $\cpbwd$ is causally consistent by checking the four axioms
-of~\cite{LanesePU20}. All four are confirmed in \lean{Complete.lean}:
+In particular a kill can be undone, which brings its location back to life. We
+write $\to$ for forward steps, $\G\cpbwd^*\G'$ for a sequence of complete backward
+steps, and call a single step a \emph{transition}. Two transitions are
+\emph{coinitial} if they start from the same graph and \emph{cofinal} if they end
+in the same graph.
+
+\begin{definition}[Concurrent transitions]
+Two coinitial transitions adding or removing $e_1$ and $e_2$ are in
+\emph{conflict} if (a) both are forward and $e_1^H\cap e_2^H$ contains a key;
+(b) both are forward and some live $n_\lambda\in e_1^H\cap e_2^H$ is rewritten by one
+of them ($n_{\lambda'}\in e_1^T\cup e_2^T$); or (c) one is forward, the other
+backward, and a key is in $e_1^H\cap e_2^T$ or in $e_2^H\cap e_1^T$. They are
+\emph{concurrent} otherwise. Two backward transitions are always concurrent.
+\end{definition}
+
+A reversible semantics is \emph{causally consistent} if two coinitial
+derivations reach the same state exactly when they are \emph{causally
+equivalent}, that is, equal up to swapping adjacent concurrent transitions and
+cancelling a transition followed by its inverse. Lanese, Phillips and
+Ulidowski~\cite{LanesePU20} show that causal consistency, and the related
+properties of their framework, follow from a few axioms on the transition system.
+The chapter checks them for $\cpbwd$, and all are confirmed in
+\lean{Complete.lean}:
 \begin{itemize}[nosep]
-\item \textbf{Loop Lemma}: a forward step adding $e$ can be undone by a complete
-  step removing $e$, and conversely every complete step from a reachable graph is
-  undone by a forward step.
-\item \textbf{Square Property}: two concurrent steps from the same graph can be
-  performed in either order and reach the same graph.
-\item \textbf{Backward Transitions are Independent}: two distinct complete backward
-  steps from a reachable graph are always concurrent.
-\item \textbf{Well-Foundedness}: there is no infinite backward sequence (each step
-  removes an edge).
+\item \textbf{Loop Lemma}: for reachable $\G$, $\G\to\G'$ if and only if
+  $\G'\cpbwd\G$: every forward step is undone by a complete step removing its
+  edge, and every complete step is undone by a forward step (\lean{loop\_lemma}).
+\item \textbf{Square Property}: if $\G\to\G_1$ and $\G\to\G_2$ are concurrent, then
+  $\G_1\to\G'$ and $\G_2\to\G'$ for some $\G'$: the steps can be performed in either
+  order and reach the same graph (\lean{square\_property}).
+\item \textbf{Backward Transitions are Independent}: two distinct complete
+  backward steps from a reachable graph are concurrent, and each remains enabled
+  after the other (\lean{backward\_independent}).
+\item \textbf{Well-Foundedness}: there is no infinite sequence of backward steps,
+  since each step removes an edge (\lean{wellFounded\_bwd}).
 \end{itemize}
 The general theorem that these axioms imply causal consistency is not re-proved.
+
+Since $\cpbwd$ is causally consistent, it serves as the yardstick for the
+realistic semantics.
+
+\begin{definition}[Soundness]
+A backward semantics $\rightsquigarrow$ is \emph{sound} if, for every reachable
+$\G$, $\G\rightsquigarrow\G'$ implies $\G\cpbwd^*\G'$: every state it reaches going
+backward is also reached by the complete semantics, hence is a consistent past
+state of the system.
+\end{definition}
 
 %======================================================================
 \section{Non-cooperative soundness: a gap and a cleaner proof}
@@ -333,15 +477,36 @@ In the non-cooperative semantics no location knows the causal past of another. W
 a failure is undone, anything that \emph{may} depend on a dead location must be
 undone with it.
 
+Both realistic semantics share the ordinary undo rule, which is
+\rl{undo-step-complete} restricted to edges that are not kills:
+\[
+\inferrule*[lab=undo-step]{
+  \G\cpbwd\G\setminus\{e\} \\
+  e \text{ is not a kill edge}
+}{
+  \G\rightsquigarrow\G\setminus\{e\}
+}
+\]
+A failure can only be undone in bulk, by a rule specific to each semantics.
+
 \begin{definition}[Consequences of failures]
-$\Cn(\G)$ is the set of edges of $\G$ producing something caused by a location
-incarnation $n_\lambda$ that has been killed in $\G$ (\lean{Cons}). Rule
-\rl{undo-failures} takes $\G \ncbwd \G\setminus\Cn(\G)$. The non-cooperative
-semantics also includes ordinary undo steps for non-kill edges (\lean{NCBwd}).
+The consequences of the failures recorded in $\G$ are
+\[
+  \Cn(\G) = \{ e\in\G \mid n_\lambda \text{ dead in } \G,\ n_\lambda\causes_\G\alpha,\ \alpha\in e^T \},
+\]
+the edges producing something caused by a dead incarnation (\lean{Cons}). They
+include the kill edges themselves, since a kill produces $n_{-\lambda}$ from
+$n_\lambda$. The non-cooperative semantics $\ncbwd$ consists of \rl{undo-step} and
+\[
+\inferrule*[lab=undo-failures]{ }{\G \ncbwd \G\setminus\Cn(\G)}
+\]
+which undoes all failures and everything that may depend on them in one step
+(\lean{NCBwd}).
 \end{definition}
 
 \begin{theorem}[5.7.2, \lean{nc\_sound}]
-If $\G$ is reachable and $\G\ncbwd\G'$, then $\G \cpbwd^* \G'$.
+The non-cooperative semantics is sound: if $\G$ is reachable and $\G\ncbwd\G'$,
+then $\G \cpbwd^* \G'$.
 \end{theorem}
 
 The paper proof goes by induction on $|\Cn(\G)|$: pick an edge $e$ of $\Cn(\G)$ with
@@ -392,33 +557,70 @@ target $\{f,k\}$ does not change along the way.
 \subsection{The cooperative semantics}
 %----------------------------------------------------------------------
 
-In the cooperative semantics, processes carry their causal past, so a failure only
-destroys what no living process remembers. The thesis formalizes this as
-follows.
-\begin{itemize}[nosep]
-\item $loc(\kappa,\G)$ is the location of key $\kappa$: the location in the tail of
-  the edge producing $\kappa$ if there is one, otherwise the location it read
-  (\lean{LocOf}). In the running example, $loc(\kappa_4) = n_1$,
-  $loc(\kappa_8) = q_1$ and $loc(\kappa_7) = \bot_1$.
-\item $\pcauses$ is causality restricted to keys (\lean{ProcCauses}).
-\item $\kappa$ is \emph{remembered} if some $\kappa'$ with $\kappa \pcauses \kappa'$
-  sits on an alive location; $n_\lambda$ is remembered if some remembered key sits
-  on it (\lean{Remembered}, \lean{LocRemembered}).
-\item $\F_{n_\lambda}(\G) = \{ e\in\G \mid \exists k\in e.\ loc(k)=n_\lambda,\
-  k \text{ not remembered}\}$: the forgotten work of $n_\lambda$. We read
-  $k\in e$ as $k\in e^H$: $\F$ collects the actions \emph{performed} by a forgotten
-  process of $n_\lambda$. This is the reading that matches the thesis' filter
-  $\phi$, which keeps every edge consuming a remembered process; other readings are
-  discussed at the end of \cref{sec:counterexample} (\lean{ForgottenH},
-  \lean{CoopBwdHead}).
-\item $\Cn_{n_{-\lambda}}(\G)$: edges producing something caused by the failure
-  $n_{-\lambda}$.
-\end{itemize}
-Rule \rl{undo-kill-cooperative} undoes the kill $k$ of $n_\lambda$ when
-$n_\lambda$ is dead and remembered and no later incarnation of $n$ is remembered.
-It removes $\F_{n_\lambda}(\G)$, $k$ and $\Cn_{n_{-\lambda}}(\G)$ (\lean{CoopBwd}).
-The thesis then states:
+In the cooperative semantics, processes carry their causal past, and the causal
+past of the processes that created the locations they have visited. A failure
+therefore only destroys what no living process remembers. The thesis formalizes
+this with the following notions.
 
+\begin{definition}[Location of a key]
+$loc(\kappa,\G)$ is the location incarnation on which the process $\kappa$ lives.
+If $\kappa$ is produced by $e\in\G$, then $loc(\kappa,\G)=m_\gamma$ if
+$m_\gamma\in e^T$ (the process was started on a location created or killed by
+$e$), and otherwise $loc(\kappa,\G)=n_\lambda$ for the location $n_\lambda\in e^H$
+that $e$ read (\lean{LocOf}). In the running example, $loc(\kappa_4) = n_1$,
+$loc(\kappa_8) = q_1$ and $loc(\kappa_7) = \bot_1$.
+\end{definition}
+
+\begin{definition}[Remembered]
+Process causality $\pcauses$ is causality restricted to keys: the least
+transitive relation with $\kappa\pcauses\kappa'$ whenever some $e\in\G$ has
+$\kappa\in e^H$ and $\kappa'\in e^T$ (\lean{ProcCauses}). Then
+\begin{itemize}[nosep]
+\item $\kappa$ is \emph{remembered} if $\kappa\pcauses\kappa'$ for some $\kappa'$
+  with $loc(\kappa',\G)$ alive: $\kappa$ has a living descendant
+  (\lean{Remembered});
+\item $n_\lambda$ is \emph{remembered} if some remembered $\kappa$ has
+  $loc(\kappa,\G)=n_\lambda$: a process it hosted has a living descendant
+  (\lean{LocRemembered}).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Forgotten work and consequences of a failure]
+\begin{align*}
+  \F_{n_\lambda}(\G) &= \{ e\in\G \mid \exists \kappa\in e.\ loc(\kappa,\G)=n_\lambda,\
+  \kappa \text{ not remembered}\}\\
+  \Cn_{n_{-\lambda}}(\G) &= \{ e\in\G \mid n_{-\lambda}\causes_\G\alpha,\ \alpha\in e^T\}
+\end{align*}
+$\F_{n_\lambda}$ is the forgotten work of $n_\lambda$. The thesis does not say whether
+$\kappa\in e$ means the head, the tail or both. We read it as $\kappa\in e^H$: $\F$
+collects the actions \emph{performed} by a forgotten process of $n_\lambda$
+(\lean{ForgottenH}). This is the reading that matches the thesis' filter $\phi$
+below; the other readings are discussed at the end of
+\cref{sec:counterexample}. $\Cn_{n_{-\lambda}}$ collects what was built on the
+failure itself, such as a re-creation of $n$ (\lean{ConsOf}).
+\end{definition}
+
+The cooperative semantics $\cobwd$ consists of \rl{undo-step} and
+\[
+\inferrule*[lab=undo-kill-cooperative]{
+  k \text{ is the kill edge of } n_\lambda \\
+  n_\lambda \text{ remembered} \\
+  \nexists\lambda'>\lambda.\ n_{\lambda'} \text{ remembered}
+}{
+  \G \cobwd \G\setminus\big(\F_{n_\lambda}(\G)\cup\{k\}\cup\Cn_{n_{-\lambda}}(\G)\big)
+}
+\]
+(\lean{CoopBwdHead}). Undoing the failure of $n_\lambda$ brings it back, together with
+the work of its processes that someone still remembers, and drops the rest.
+
+\paragraph{The filter $\phi$.} The thesis also describes which part of a graph a
+cooperative system actually keeps after failures. The filter $\phi$ keeps an edge
+of $\G$ if it creates a remembered $m_\gamma$, if it is the kill of a remembered
+$n_\lambda$, or if its head contains a remembered key; every other edge is
+dropped. In particular an edge that consumed a remembered process is always
+kept, which is why we read $\F$ on heads.
+
+The thesis then states:
 \begin{quote}
 \textbf{Theorem 5.7.3.} If $S \cobwd S'$ then $S \cpbwd^* S'$.
 \end{quote}
@@ -688,8 +890,10 @@ congruence are not modelled. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
-is the general result of~\cite{LanesePU20} and is not re-proved. The filters $\xi$
-and $\phi$ and the lemmas stating that they commute with backward steps, the
+is the general result of~\cite{LanesePU20} and is not re-proved. The thesis'
+filter functions (the filter $\phi$ of \cref{sec:counterexample} and its
+non-cooperative counterpart $\xi$) and the lemmas stating that they commute with
+backward steps, the
 precision argument for the non-cooperative semantics, and the converse of progress
 are left for future work.
 
