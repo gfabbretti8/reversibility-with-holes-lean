@@ -73,24 +73,32 @@ def successors(G, procs, nxt):
     return out
 
 def enumerate_graphs(maxe):
-    seen = set()
-    start = (frozenset(), {0: ('at', BOT, 1), 1: ('at', BOT, 1)}, 2)
-    frontier = [start]
-    seen.add(frozenset())
+    """Yield every reachable graph of at most `maxe` edges, once.
+
+    Several states can share a graph: a message in flight does not record its
+    target in the graph. States are therefore deduplicated on (graph, processes),
+    graphs on the graph alone."""
+    seen_states = set()
+    seen_graphs = {frozenset()}
+    procs0 = {0: ('at', BOT, 1), 1: ('at', BOT, 1)}
+    frontier = [(frozenset(), procs0, 2)]
     yield frozenset()
     for depth in range(maxe):
         new = []
         for (G, procs, nxt) in frontier:
             for (e, newp, used, cnt) in successors(G, procs, nxt):
                 G2 = G | {e}
-                if G2 in seen: continue
-                seen.add(G2)
                 p2 = dict(procs)
                 for u in (used if isinstance(used, tuple) else (used,)):
                     del p2[u]
                 p2.update(newp)
+                st = (G2, frozenset(p2.items()))
+                if st in seen_states: continue
+                seen_states.add(st)
                 new.append((G2, p2, nxt + cnt))
-                yield G2
+                if G2 not in seen_graphs:
+                    seen_graphs.add(G2)
+                    yield G2
         frontier = new
 
 # ---------- graph notions (mirror the Lean defs) ----------

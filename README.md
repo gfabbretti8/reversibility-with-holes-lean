@@ -35,10 +35,10 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | **Filter `ξ` commutes with `⇝nc` (Lemma 5.4.1)** | `XiCounterexample.xi_square_fails` | ❌ **false**, even with many steps |
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false**, even with many steps |
-| Repaired filter `ξ⁺` (keeps kills) commutes with `⇝nc` | `xiPlus_square` | ✅ proved |
-| Repaired `φ` up to garbage, rule of `CooperativeGC` | `tools/revival_check.py` | ❌ false (revival, 11 edges) |
+| Repaired filter with the rule of `CooperativeGC` | `tools/view_check.py` | ❌ false (revival, 11 edges) |
 | Recursive forgetting: sound up to garbage, removes nothing remembered, progress | `coopR_sound_mod_garbage`, `coopR_quiet`, `coopR_progress` | ✅ proved |
-| Repaired filter `Φ` commutes with `⇝co` up to garbage | `phiPlus_square` | ✅ proved |
+| **The view commutes with `⇝nc`**, up to garbage | `view_square_nc` | ✅ proved |
+| **The view commutes with `⇝co`** (recursive forgetting), up to garbage | `view_square_coop` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -157,8 +157,8 @@ incarnation is remembered) is expected but not proved. The 9-edge example is bui
 The thesis models what a failed system can still see with two filters, `ξ`
 (non-cooperative) and `φ` (cooperative), and claims each commutes with its
 backward semantics. We first enumerated the reachable graphs over three
-locations (`tools/filter_check.py`: up to five edges for `ξ`, 138,088 graphs;
-six for `φ`, 2,323,189 graphs), then formalized the smallest counterexamples
+locations (`tools/filter_check.py`: 144,068 graphs up to five edges), then
+formalized the smallest counterexamples
 (`Filters.lean`).
 
 * **`ξ`.** ⊥ creates `n`, `n` is killed, ⊥ recreates `n`. The kill is followed
@@ -175,36 +175,32 @@ six for `φ`, 2,323,189 graphs), then formalized the smallest counterexamples
 
 Both filters can keep an edge while dropping what it read.
 
-**Repair of `ξ`** (`FiltersRepaired.lean`, `xiPlus_square`, proved). Closing the
-filters downward is not enough. What works is never forgetting that a node
-died: `ξ⁺` keeps every kill edge and every edge touching an alive location. Then
-`Ψ ↜nc Ψ'` implies `ξ⁺(Ψ) ↜nc* ξ⁺(Ψ')`. After `undo-failures`, the filtered graph
-may still hold consequences whose link to the failure went through a dropped
-edge; ordinary steps remove them, leaves first.
+**Repair: one view** (`Unified.lean`). A single filter and a single argument
+repair both lemmas.
 
-**Repair of `φ`** (`PhiRepaired.lean`, `phiPlus_square`, proved). Keeping kills
-and closing `φ` downward is not enough with the rule of `CooperativeGC.lean`. An
-11-edge run (`tools/revival_check.py`) shows that undoing a failure can remove
-the kill of another node `m` performed by a forgotten process. That *revives* `m`
-with work nobody remembers.
-
-* **Rule** `CoopBwdR`, *recursive forgetting*: the removed set contains the kill,
-  is closed under consequences, and contains the forgotten work of every node
-  whose kill it contains. An edge is forgotten work of `m_g` if it involves a
-  process located at `m_g` and no remembered process. The rule is sound up to
-  garbage (`coopR_sound_mod_garbage`), removes nothing remembered
-  (`coopR_quiet`), and fires whenever the thesis says it should
-  (`coopR_progress`).
-* **Filter** `Φ`: the least subgraph containing every kill, every edge involving a
-  process on an alive location, and every cause of its edges. It keeps every edge
-  involving a remembered process (`phiPlus_keeps_remembered`).
-* **Reachability** `LReachable`: concrete steps, plus *a process is consumed at
-  most once* and *a spawn to a failed node leaves an inert process*. The
-  six-edge counterexample meets it (`PhiCounterexample.lreachable`).
-* **Theorem** `phiPlus_square`: if `Ψ ↜co Ψ'` then `Φ(Ψ)` reaches in at most one
-  step some `H ⊇ Φ(Ψ')` with `H \ Φ(Ψ')` garbage. Garbage cannot be avoided: a
-  spawn from a dead node can be forgotten without any rule being able to remove
-  it.
+* **Runs** `Run`: valid steps with the concrete shapes, performed by an *active*
+  process (not the `0` left by a kill, nor the inert process left by a spawn to
+  a failed node). Both filter counterexamples are runs (`UnifiedExample.lean`).
+* **The view** `View Ψ`: the least subgraph containing every kill, every edge
+  touching a location that is not killed, and every cause of its edges. It keeps
+  every edge with a remembered output (`view_keeps_remembered`).
+* **Recursive forgetting** `CoopBwdR`. With the rule of `CooperativeGC.lean`, an
+  11-edge run shows that undoing a failure can remove the kill of another node
+  `m` performed by a forgotten process, *reviving* `m` with work nobody
+  remembers. The new rule removes the kill, its consequences, and for every kill
+  it removes, the forgotten work of that node: edges performed at the node whose
+  outputs nobody remembers. "Performed at" matters: forgetting the work of
+  processes *located* at the node fails on a 13-edge run, because a message is
+  located at its sender. The rule is sound up to garbage, quiet, and has progress.
+* **Theorem** `view_square_nc`, `view_square_coop`: if `Ψ ↜ Ψ'` then `View Ψ`
+  reaches in at most one step some `H ⊇ View Ψ'` with `H \ View Ψ'` garbage.
+  Both follow from `view_removal`. If a step removes `D` and every edge it turns
+  into a seed was already in the view, then `View(Ψ \ D) ⊆ View Ψ \ D` and the
+  difference is work on dead nodes that nothing reads.
+* Garbage cannot be avoided (a spawn from a dead node can be forgotten but never
+  undone), but it is not part of the semantics: no rule collects it.
+* `tools/view_check.py` replays both runs and checks the theorems on all 144,068
+  runs up to five edges: no failure; 16 steps per semantics need garbage.
 
 ## Modelling choices
 
@@ -231,10 +227,9 @@ RevHoles/CooperativeGC.lean   soundness up to garbage, nothing remembered is los
 RevHoles/Progress.lean        concrete edge shapes, progress
 RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes the orphans
 RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
-RevHoles/FiltersRepaired.lean acyclicity; repaired filter ξ⁺ commutes with ↜nc
-RevHoles/PhiRepaired.lean     recursive forgetting; repaired filter Φ commutes with ↜co
-RevHoles/PhiRepairedExample.lean  the φ counterexample satisfies LReachable
-tools/revival_check.py        revival counterexample; check of recursive forgetting
+RevHoles/Unified.lean         runs, the view, recursive forgetting, both view squares
+RevHoles/UnifiedExample.lean  both filter counterexamples are runs
+tools/view_check.py           revival and message runs; brute-force check of the view squares
 tools/filter_check.py         brute-force check of the filter lemmas on small graphs
 ```
 

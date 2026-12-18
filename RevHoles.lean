@@ -8,6 +8,5 @@ import RevHoles.CooperativeGC
 import RevHoles.Counterexample
 import RevHoles.Progress
 import RevHoles.Filters
-import RevHoles.FiltersRepaired
-import RevHoles.PhiRepaired
-import RevHoles.PhiRepairedExample
+import RevHoles.Unified
+import RevHoles.UnifiedExample

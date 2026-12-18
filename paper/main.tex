@@ -73,9 +73,9 @@ the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
 of a live process and always fires when the thesis says it should. The lemmas
 relating the semantics to the filtered view of a failed system also fail; we
-give machine-checked counterexamples and prove repaired versions of both, the
-cooperative one after fixing a second defect of the rule: undoing a failure could
-revive a node whose state was lost. The document is
+give machine-checked counterexamples. A single filter, the \emph{view}, repairs
+both, once the cooperative rule also forgets recursively: undoing a failure could
+otherwise revive a node whose state was lost. One argument proves both squares. The document is
 self-contained: it recalls the calculus, the three semantics and every
 definition it uses, and illustrates them on a single small run.
 \end{abstract}
@@ -132,9 +132,9 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
   \item Theorem~5.7.3 (cooperative soundness) is false as stated
     (\cref{sec:counterexample}).
   \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail: neither filter commutes
-    with its backward semantics, even allowing several steps. Both hold for
-    repaired filters that keep failure records; the cooperative one also needs a
-    rule that forgets recursively (\cref{sec:filters}).
+    with its backward semantics, even allowing several steps. One filter, which
+    keeps failure records and the causes of what it keeps, repairs both, with a
+    cooperative rule that forgets recursively (\cref{sec:filters}).
   \item The cooperative rule can be repaired. We prove soundness for a repaired rule,
     soundness up to garbage for a gentler one, that undoing a failure never erases
     a remembered process, and a progress theorem (\cref{sec:repair}).
@@ -163,8 +163,10 @@ Progress & \lean{progress} & proved \\
 \midrule
 $\xi$ commutes with $\ncbwd$ (Lem.~5.4.1) & \lean{xi\_square\_fails} & \textbf{false} \\
 $\phi$ commutes with $\cobwd$ (Lem.~5.5.1) & \lean{phi\_square\_fails} & \textbf{false} \\
-$\xi^+$ commutes with $\ncbwd$ (\cref{thm:xiplus}) & \lean{xiPlus\_square} & proved \\
-$\Phi$ commutes with $\cobwd$, up to garbage (\cref{thm:phiplus}) & \lean{phiPlus\_square} & proved \\
+The view commutes with $\ncbwd$, up to garbage (\cref{thm:view}) & \lean{view\_square\_nc} & proved \\
+The view commutes with $\cobwd$, up to garbage (\cref{thm:view}) & \lean{view\_square\_coop} & proved \\
+Recursive forgetting: sound up to garbage & \lean{coopR\_sound\_mod\_garbage} & proved \\
+Recursive forgetting removes nothing remembered & \lean{coopR\_quiet} & proved \\
 Progress, recursive forgetting & \lean{coopR\_progress} & proved \\
 \bottomrule
 \end{tabular}
@@ -901,9 +903,8 @@ If $\G\cobwd\G_1$ then $\phi(\G)\cobwd\phi(\G_1)$.
 \end{quote}
 
 The thesis states these as commuting squares. Before formalizing them we
-enumerated the reachable graphs of the calculus over three locations, up to five
-edges for $\xi$ (138\,088 graphs) and six for $\phi$ (2\,323\,189 graphs), and
-tested both squares (\lean{tools/filter\_check.py}). Both fail, even when the
+enumerated the reachable graphs of the calculus over three locations (144\,068
+graphs up to five edges) and tested both squares (\lean{tools/filter\_check.py}). Both fail, even when the
 bottom arrow may be any number of steps. Lean confirms the smallest
 counterexamples (\lean{Filters.lean}).
 
@@ -974,94 +975,106 @@ read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ kee
 a re-creation whose failure nobody remembers. The backward semantics run on the
 full graph then reach states that the filtered system cannot.
 
-\paragraph{Repairing $\xi$.} Closing the filters downward is not enough: on five
-edges both squares still fail (\lean{tools/filter\_check.py}). What works is never
-to forget that a node died. Let $\xi^+(\G)$ keep every kill edge and every edge
-that touches an alive location.
+\subsection{One view for both semantics}
+\label{sec:view}
 
-\begin{theorem}[\lean{xiPlus\_square}]\label{thm:xiplus}
-For every graph $\G$ reachable in the calculus, if $\G \ncbwd \G'$ then
-$\xi^+(\G) \ncbwd^* \xi^+(\G')$.
+\paragraph{Closing downward is not enough.} Closing $\xi$ and $\phi$ under causes
+does not help: on five edges both squares still fail (\lean{tools/filter\_check.py}).
+What both filters lack is the failure itself. We keep it, and everything it needs.
+
+\begin{definition}[View]
+An edge is a \emph{seed} of $\G$ if it is a kill, or if it touches (reads or
+writes) a location $n_\lambda$, $\lambda>0$, that is not killed in $\G$. The
+\emph{view} $\mathcal V(\G)$ (\lean{View}) is the least subgraph of $\G$ that
+contains every seed and every cause of its edges: if $e\in\mathcal V(\G)$ reads
+something that $d\in\G$ produced, then $d\in\mathcal V(\G)$.
+\end{definition}
+
+The view drops exactly the work done on dead nodes that nothing alive depends on.
+Because it contains the causes of its edges, it sees the same producers, deaths
+and causal paths as $\G$ for everything it keeps. In particular it keeps every
+edge with a remembered output (\lean{view\_keeps\_remembered}), so it contains
+what $\phi$ was meant to keep. On \cref{ex:xi,ex:phi} it keeps the kills that
+$\xi$ and $\phi$ dropped.
+
+\paragraph{Runs.} The abstract steps of \cref{sec:graphs} allow graphs that no run
+of the calculus produces. The proofs need one more fact: the process left by a
+spawn to a failed node never acts, like the $\mathbf 0$ left by a kill. A
+\emph{run} (\lean{Run}) is built by steps that are valid, have one of the shapes of
+\cref{tab:shapes}, and are performed by an \emph{active} process: one not
+produced by a kill or by a spawn to a failed node. Both counterexamples of this
+section are runs (\lean{XiCounterexample.run}, \lean{PhiCounterexample.run}).
+
+\paragraph{Revival, and recursive forgetting.} The view needs one more change, to
+the cooperative rule. With the rule of \cref{thm:garbage}, the cooperative square
+fails on an eleven-edge run. $\bot$ creates $n$ and $m$; a process on $m$ forks; a
+process from $n$ spawns to $m$ and kills it; another process from $n$ returns to
+$\bot$; $n$ is killed. The process that killed $m$ is forgotten, so undoing the
+failure of $n$ removes it, and with it the kill of $m$. Then $m$ is alive again,
+together with the fork it performed before dying. Nothing remembered that fork,
+so the view had dropped it, and it cannot get it back. Undoing a failure thus
+\emph{revives} a node whose state was lost.
+
+The fix is to forget the revived node's lost work too. The \emph{forgotten work}
+of $m_g$, $\F_{m_g}(\G)$ (\lean{Fgt}), is the set of edges performed at $m_g$
+(they read $m_g$) none of whose outputs is remembered. Rule
+\rl{undo-kill-recursive} (\lean{CoopBwdR}) has the premises of the rule of
+\cref{thm:garbage} ($n_\lambda$ remembered, failure quiet), and removes
+$\mathcal R(k)$: the least set that contains the kill $k$, is closed under
+consequences, and contains $\F_{m_g}(\G)$ for every kill of $m_g$ it contains.
+
+Work \emph{performed at} $m_g$ matters. An earlier version forgot the work of
+processes \emph{located} at $m_g$, and a message is located at its sender, so a
+message from $\bot$ that arrives at $m$ and dies there escaped forgetting. A
+thirteen-edge run breaks that version (\lean{tools/view\_check.py}).
+
+The rule keeps the properties of the one it replaces. It is sound up to garbage
+(\lean{coopR\_sound\_mod\_garbage}), every edge it removes is quiet
+(\lean{coopR\_quiet}), and it fires whenever $n_\lambda$ is dead and remembered and
+no later incarnation of $n$ is (\lean{coopR\_progress}).
+
+\begin{theorem}[\lean{view\_square\_nc}, \lean{view\_square\_coop}]\label{thm:view}
+Let $\G$ be a run and $\G\rightsquigarrow\G'$ a step of $\ncbwd$, or of $\cobwd$
+with \rl{undo-kill-recursive}. Then $\mathcal V(\G)$ reaches, in at most one step
+of the same semantics, a graph $H$ with $\mathcal V(\G')\subseteq H$ and
+$H\setminus\mathcal V(\G')$ garbage.
 \end{theorem}
 
 \begin{proof}[Proof sketch]
-For an ordinary step undoing $e$, the alive locations of the other edges do not
-change, so $\xi^+(\G') = \xi^+(\G)\setminus\{e\}$, and $e$, if kept, is undoable
-in $\xi^+(\G)$: the creators of the locations it reads are kept. For
-\rl{undo-failures}, $\xi^+(\G)$ first takes the same rule. It removes every kill,
-but it may miss consequences whose link to a failure went through a dropped edge
-(a spawn from a dead node, say, whose arrival on $\bot$ is kept). Those edges are
-consequences of a failure in $\G$, so they form a set closed under consequences
-that reads only alive locations and contains no kill. Ordinary steps remove it,
-leaves first. Reachable graphs are acyclic, so a leaf always exists.
+Every backward step removes a set $D$ of edges, and we take
+$H=\mathcal V(\G)\setminus D$. One lemma (\lean{view\_removal}) does most of the
+work. Suppose that every edge outside $D$ that is a seed of $\G\setminus D$ is
+already in $\mathcal V(\G)$. Then $\mathcal V(\G\setminus D)\subseteq H$, because
+the view is a closure. And $H\setminus\mathcal V(\G\setminus D)$ is garbage. Nothing
+outside it reads from it, again by closure. Each of its edges is not a seed after
+the step. By its shape it reads a positive location, and that location is
+therefore killed; the kill is a seed and stays outside. A spawn to a failed node
+reads no location, but by inertness it is in the view only if it is a seed, and
+it is not one.
+
+Each rule meets the hypothesis. An edge becomes a seed only if a failure it
+touches is undone. If it created that location, it causes the kill and is in the
+view. If it read the location, then for \rl{undo-failures} it is a consequence
+of the failure and was removed. For \rl{undo-kill-recursive}, it was not removed,
+so it is not forgotten work: one of its outputs is remembered, and the view keeps it.
+
+Finally, the step itself. On $\mathcal V(\G)$ the same rule removes exactly
+$D\cap\mathcal V(\G)$, since the view sees the same deaths, consequences and
+remembered processes as $\G$ (\lean{cons\_view}, \lean{rclosure\_view}). An
+ordinary step is replayed if its edge is in the view, and skipped otherwise.
 \end{proof}
 
-With the example of \cref{ex:xi}, $\xi^+$ keeps the kill $e_2$ in both graphs, and
-the square closes in one step.
+Garbage cannot be avoided. Take the graph of \cref{ex:phi} without the
+re-creation, and undo the arrival on $\bot$. The spawn from the dead node $n$ then
+feeds nothing. The view drops it, but no rule may remove it, because its location
+is dead. The garbage is not part of the semantics: no rule collects it, and the
+theorem only says that what separates the two sides is work that nobody can
+observe.
 
-\paragraph{Repairing $\phi$: revival.} Keeping kills and closing $\phi$ downward
-fixes \cref{ex:phi}, and on graphs of up to five edges the square then closes up
-to garbage, as in \cref{thm:garbage}. Attempting the proof uncovered a larger
-counterexample (eleven edges, \lean{tools/revival\_check.py}), and with it a defect of
-the repaired rule of \cref{thm:garbage} itself. $\bot$ creates $n$ and $m$; a
-process on $m$ forks; a process from $n$ spawns to $m$ and kills it; another process
-from $n$ returns to $\bot$; $n$ is killed. The process that killed $m$ is
-forgotten, so undoing the failure of $n$ removes it, and with it the kill of $m$:
-$m$ is alive again, together with the fork it performed before dying. Nothing
-remembered that fork, so the filtered graph had dropped it, and it cannot get it
-back.
-
-Undoing a failure thus \emph{revives} a node whose state was lost.
-
-\paragraph{Recursive forgetting.} Say that an edge is \emph{forgotten work of}
-$m_g$ if it involves a process located at $m_g$ and no remembered process. The
-rule \rl{undo-kill-recursive} (\lean{CoopBwdR}) has the premises of
-\cref{thm:garbage}'s rule ($n_l$ remembered, failure quiet) and removes $\mathcal
-R(k)$, the least set that contains the kill $k$, is closed under consequences, and
-contains the forgotten work of every $m_g$ whose kill it contains. It is sound up
-to garbage, like the rule it replaces (\lean{coopR\_sound\_mod\_garbage}), it
-removes nothing remembered (\lean{coopR\_quiet}), and it has the same progress
-property (\lean{coopR\_progress}): it fires whenever $n_l$ is dead and remembered
-and no later incarnation of $n$ is.
-
-\paragraph{The repaired filter.} Let $\Phi(\G)$ be the least subgraph of $\G$
-that contains every kill and every edge involving a process on an alive location,
-and that contains every cause of its edges. It keeps every edge involving a
-remembered process (\lean{phiPlus\_keeps\_remembered}), so it contains what
-$\phi$ was meant to keep, plus the failure records.
-
-The proof needs two facts about the calculus that the abstract steps of
-\cref{sec:graphs} do not record: a process is consumed at most once, and a
-spawn to a failed node (an edge touching no location) leaves an inert process.
-We add them as side conditions of a forward step (\lean{LReachable}) and check
-that the graph of \cref{ex:phi} meets them (\lean{PhiCounterexample.lreachable}).
-
-\begin{theorem}[\lean{phiPlus\_square}]\label{thm:phiplus}
-Let $\G$ be reachable with linear processes and inert failed spawns. If
-$\G \cobwd \G'$ under \rl{undo-step} or \rl{undo-kill-recursive}, then
-$\Phi(\G)$ reaches, in at most one step, a graph $H$ with $\Phi(\G') \subseteq H$
-and $H\setminus\Phi(\G')$ garbage.
-\end{theorem}
-
-\begin{proof}[Proof sketch]
-Take $H = \Phi(\G)\cap\G'$. On $\Phi(\G)$, the rule removes exactly
-$\mathcal R(k)\cap\Phi(\G)$: $\Phi(\G)$ contains the causes of its edges, so it
-sees the same producers, locations and remembered processes as $\G$. Next,
-$\Phi(\G')\subseteq\Phi(\G)$. The delicate case is a process on a node $m_g$
-that the step revived: its edge is not forgotten work of $m_g$, or it would have
-been removed. So it involves a remembered process, and with linear processes
-such an edge lies on the causal path to a process on an alive location, hence in
-$\Phi(\G)$. Finally, an edge of $H$ outside $\Phi(\G')$ is not a seed of
-$\Phi(\G')$. A case analysis on the shape of the step shows that it acts on a
-location that is dead in $\G'$, whose kill $\Phi(\G')$ keeps. For a spawn to a
-failed node this uses inertness. So the difference is garbage.
-\end{proof}
-
-Garbage cannot be avoided: in the spawn graph above, the spawn from the dead node
-is forgotten after the arrival is undone, but no rule may remove it. With the
-rule of \cref{thm:garbage}, \cref{thm:phiplus} fails on the eleven-edge run.
-\lean{tools/revival\_check.py} replays it, and checks the theorem's rule on every
-graph of up to five edges.
+\paragraph{Checks.} \lean{tools/view\_check.py} replays the two runs above: the
+rule of \cref{thm:garbage} and forgetting by location each fail, and
+\rl{undo-kill-recursive} does not. It also checks \cref{thm:view} on every run of
+up to five edges (144\,068 graphs).
 
 %======================================================================
 \section{The Lean development}
@@ -1086,9 +1099,8 @@ File & Content \\
 \lean{Progress.lean} & concrete edge shapes, progress \\
 \lean{Counterexample.lean} & the running example: counterexample and sanity checks \\
 \lean{Filters.lean} & the filters $\xi$, $\phi$ and the failure of their lemmas \\
-\lean{FiltersRepaired.lean} & acyclicity; the repaired filter $\xi^+$ \\
-\lean{PhiRepaired.lean} & recursive forgetting; the repaired filter $\Phi$ \\
-\lean{PhiRepairedExample.lean} & the graph of \cref{ex:phi} meets the hypotheses \\
+\lean{Unified.lean} & runs, the view, recursive forgetting, both squares \\
+\lean{UnifiedExample.lean} & both filter counterexamples are runs \\
 \bottomrule
 \end{tabular}
 \end{center}
