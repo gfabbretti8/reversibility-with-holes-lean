@@ -19,26 +19,27 @@ thesis.
 | 1 | Hyperedge `H → T`, `H ∩ T = ∅` (`fwd-rev.tex:44`) | `Edge`, `Graph = Finset Edge` (`Graph.lean:40`); `Inv.no_self` | = | Resources are `key κ` and `loc n λ` (`Res`, `Graph.lean:34`). |
 | 2 | Causality `≺_Ψ` (`fwd-rev.tex:79`, Fig. "Resources Causality Relation") | `Causes` = `TransGen Step1` (`Graph.lean:52`) | = | |
 | 3 | Process causality `≺p` (`cooperative.tex:31`) | `ProcCauses` (`Cooperative.lean:37`) | = | Lean also requires both ends to be keys; the thesis rule is stated over keys `κ`. |
-| 4 | `keys(Ψ)` (`fwd-rev.tex:133`) | none | ✗ | Only used in configuration premises (see 5). |
+| 4 | `keys(Ψ)` (`fwd-rev.tex:133`) | freshness premise of `SFwd` (`CalculusSyntax.lean`) | = | The backward rules' `keys(e^T) = κ` premises are dropped (see 5). |
 
 ## B. States
 
 | # | Thesis | Lean | | Notes |
 |---|---|---|---|---|
-| 5 | A system is a graph, a configuration and restrictions: `Ψ ▷ κ:L`, `νu.S` (`fwd-rev.tex:145`) | the graph alone | **!** | No processes, no structural congruence, no restriction. The premises `keys(e^T) = κ` of the backward rules are dropped. Justification: `fwd-step` keeps `κ:L` in the configuration, so on reachable systems the processes named by a graph's tails are always present, and each backward rule's effect on the configuration is determined by the edges it removes. Not proved in Lean. Every statement `S ⇝ S'` is read as `Ψ ⇝ Ψ'`. |
-| 6 | `Σ(Ψ)` (`fwd-rev.tex:140`) and `Σ ⊢ n_λ : alive` (`calculus.tex:168`); the graph-level `alive`/`dead` are commented out (`fwd-rev.tex:100`) | `Alive` (`Graph.lean:70`): `0 < λ`, initial or produced, not killed; dead = `Killed` (`Graph.lean:59`) | **≈ !** | Two gaps. (a) `Σ` reads only tails, so the root location `⊥` never appears in `Σ` and is literally not alive; Lean counts initial locations (`I`) as alive, as the thesis evidently intends. (b) `Σ` says "no later `n_λ'` caused by `n_λ`"; Lean says "not killed". The two agree because `create-s` only recreates a dead location. |
-| 7 | Well-formed and reachable systems (`fwd-rev.tex:256`, `281`) | `Reachable` (`Graph.lean:91`) from `∅`, with initial resources `I`; `Inv` (`Graph.lean:154`) | = | Uniqueness of producers is `Inv.unique`. "Untraced processes live on `⊥`" is the choice of `I`. |
+| 5 | A system is a graph, a configuration and restrictions: `Ψ ▷ κ:L`, `νu.S` (`fwd-rev.tex:145`) | Forward: `Sys` = graph + list of keyed items (`CalculusSyntax.lean`). Backward: the graph alone | **!** | Forward: configurations are modelled; picking a sub-multiset (`List.Subperm`) stands for `par` and `str`; restrictions are dropped (no edge mentions a channel). Backward: the premises `keys(e^T) = κ` are dropped and the rules act on graphs. Justification: `fwd-step` keeps `κ:L` in the configuration, and each backward rule's effect on the configuration is determined by the edges it removes. The backward part is not proved in Lean. Every backward statement `S ⇝ S'` is read as `Ψ ⇝ Ψ'`. |
+| 6 | `Σ(Ψ)` (`fwd-rev.tex:140`) and `Σ ⊢ n_λ : alive` (`calculus.tex:168`); the graph-level `alive`/`dead` are commented out (`fwd-rev.tex:100`) | `NetIs` (`CalculusSyntax.lean`), used by the forward semantics; `Alive` (`Graph.lean:70`), used by the backward rules; dead = `Killed` (`Graph.lean:59`) | **!** | `NetIs` is the thesis' `Σ(Ψ)`, plus an initial network `net₀`: `Σ` reads only tails, so `Σ(∅)` is empty and literally no location, `⊥` included, is ever alive. On reachable systems `Σ` is a function (`SInv.uniq`), and `Σ`-alive implies `Alive` (`netIs_alive`). |
+| 7 | Well-formed and reachable systems (`fwd-rev.tex:256`, `281`) | `InitOK`, `SReach` (`CalculusSyntax.lean`); initial resources `Init net₀ K` | = | `SReach` starts from `∅ ▷ N₀`. `InitOK` allows initial processes on any initially alive location (the thesis: on `⊥`), so it is more general. The counterexamples put every initial process on `⊥`. |
 
 ## C. Forward semantics
 
 | # | Thesis | Lean | | Notes |
 |---|---|---|---|---|
-| 8 | `fwd-step` (`fwd-rev.tex:174`) over the rules of `calculus.tex:192–270` | Two levels: `ValidStep` / `Reachable` (`Graph.lean:81`), and `Shape` + `ReadsNoDead` / `CReachable` (`Progress.lean:32–55`) or `Run` (`Unified.lean`) | **!** | `ValidStep` is **wider** than the thesis: it does not require consumed keys to be active, and it allows any edge shape. Where it matters, the counterexamples are also checked at the strict level: `Counterexample.creachable` (`Counterexample.lean:356`), `XiCounterexample.run`, `PhiCounterexample.run` (`UnifiedExample.lean:35, 50`). |
-| 8a | `msg`, `bang`, `new`, `fork`, `spawn-c`, `create-f` | `Shape.onLoc` | = | Read `n_λ` and some keys; write keys. |
-| 8b | `spawn-f` (no premise) | `Shape.spawnF` | = | A spawn may fail even when the target is alive, as in the thesis. |
-| 8c | `spawn-s` | `Shape.spawnS` | = | |
-| 8d | `kill` | `Shape.kill`; `ReadsNoDead` | = | The process `0` left by a kill never reduces. |
-| 8e | `create-s`: premises `Σ ⊢ m : dead`, `Σ(m) = −γ` | `Shape.create` with `0 ≤ γ`, reading `m_{−γ}` | **!** | For a never-created `m`, `Σ(m) = 0`, which is literally not dead, so the rule as written can only recreate. The text says "(re)created" (`calculus.tex:54`), so Lean allows `γ = 0`: the new location reads `m_0`, an initial resource. Examples 27 and 28 create fresh locations this way. |
+| 8 | `fwd-step` (`fwd-rev.tex:174`) over the rules of `calculus.tex:192–270` | `SFwd`, `LStep` (`CalculusSyntax.lean`) | = | Transcribed: active reducing processes, fresh keys, edge `(R ∪ κ̃, W ∪ κ̃')`, old processes kept. **Proved:** every edge `SFwd` adds is a `Run` edge (`sreach_run`, `sfwd_edge`), so every theorem about runs holds for the calculus. **Proved:** every counterexample graph is an explicit `SReach` reduction (`*_calculus`, `CalculusExamples.lean`). The graph-level `ValidStep`, `Shape` and `Run` are wider than the calculus (an `onLoc` edge may consume three processes); that only matters for refutations, which are now checked against the calculus. |
+| 8a | `msg`, `bang`, `new`, `fork`, `spawn-c`, `create-f` | `LStep` cases; edges are `Shape.onLoc` | = | `msg` requires equal arities (well-sortedness). |
+| 8b | `spawn-f` (no premise) | `LStep.spawnF`; `Shape.spawnF` | = | A spawn may fail even when the target is alive, as in the thesis. |
+| 8c | `spawn-s` | `LStep.spawnS`; `Shape.spawnS` | = | |
+| 8d | `kill` | `LStep.kill`; `Shape.kill` | = | Leaves `0` at `n_λ`, which never reduces. |
+| 8e | `create-s`: premises `Σ ⊢ m : dead`, `Σ(m) = −γ` | `LStep.createS` with `Σ(m) = −γ`, `0 ≤ γ`; `Shape.create` | **!** | For a never-created `m`, `Σ(m) = 0`, which is literally not dead, so the rule as written can only recreate. The text says "(re)created" (`calculus.tex:54`), so we allow `γ = 0`: the new location reads `m_0`. Examples 27 and 28 create fresh locations this way. |
+| 8f | Restriction, α-conversion, capture-avoiding substitution, `if` | — | **✗** | None of them changes an edge. Substitution shadows bound names but does not rename them. The thesis has no reduction rule for `if`, so `if` never reduces, as in the thesis. |
 
 ## D. Backward semantics
 
@@ -67,17 +68,15 @@ thesis.
 |---|---|---|---|
 | 20 | Causal consistency of `⇝cp` (`properties.tex:147`; loop lemma, SP, BTI, WF at 98–137) | `loop_lemma`, `square_property`, `backward_independent`, `wellFounded_bwd` (`Complete.lean`) | proved |
 | 21 | Soundness of `⇝nc`, Thm 5.7.2 (`properties.tex:158`) | `nc_sound` (`NonCooperative.lean:57`) | proved |
-| 22 | Soundness of `⇝co`, Thm 5.7.3 (`properties.tex:166`) | `coop_not_sound` (`Counterexample.lean:216`) | false. Uses 5, 6, 8e, 13, 14, 16, 17. |
-| 23 | Lemma 5.4.1, `ξ` square (`noncooperative.tex:148`) | `xi_square_fails` (`Filters.lean:179`) | false, even with `⇝*` at the bottom. Uses 5, 6, 8e, 18. |
-| 24 | Lemma 5.5.1, `φ` square (`cooperative.tex:193`) | `phi_square_fails` (`Filters.lean:456`) | false as written, even with `⇝*`. Uses 5, 6, 8e, 13, 14, 16, 19. Depends on 13: if messages in flight count as alive, Example 28 no longer fails. |
+| 22 | Soundness of `⇝co`, Thm 5.7.3 (`properties.tex:166`) | `coop_not_sound_calculus` (`CalculusExamples.lean`) | false, on a graph produced by sDπFR. Uses 5 (backward), 6, 8e, 13, 14, 16, 17. |
+| 23 | Lemma 5.4.1, `ξ` square (`noncooperative.tex:148`) | `xi_square_fails_calculus` | false on a graph produced by sDπFR, even with `⇝*` at the bottom. Uses 5 (backward), 6, 8e, 18. |
+| 24 | Lemma 5.5.1, `φ` square (`cooperative.tex:193`) | `phi_square_fails_calculus` | false as written on a graph produced by sDπFR, even with `⇝*`. Uses 5 (backward), 6, 8e, 13, 14, 16, 19. Depends on 13: if messages in flight count as alive, Example 28 no longer fails. |
 
 ## G. What this table cannot settle
 
-- **Entry 5** is the largest abstraction. A reviewer who rejects it should
-  re-check the counterexamples with configurations added. They are small enough
-  to do by hand: 3, 6 and 9 edges.
-- **The ≈ entries (6, 19b)** are informal arguments. They could be made
-  theorems: `Alive ↔ Σ`-alive on `CReachable` graphs.
+- **Entry 5, backward part** is the remaining abstraction: the backward rules
+  act on graphs, not on systems with configurations.
+- **The ≈ entry (19b)** is an informal argument.
 - **The repairs** (`CooperativeFixed`, `CooperativeGC`, `Unified`) formalize
   our own rules, not the thesis. Whether they capture the intent of cooperative
   rollback is a judgement call, not a formal question.

@@ -38,6 +38,8 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Recursive forgetting: sound up to garbage, removes nothing remembered, progress | `coopR_sound_mod_garbage`, `coopR_quiet`, `coopR_progress` | ✅ proved |
 | **The view commutes with `⇝nc`**, up to garbage | `view_square_nc` | ✅ proved |
 | **The view commutes with `⇝co`** (recursive forgetting), up to garbage | `view_square_coop` | ✅ proved |
+| **Every sDπFR forward step adds a run edge** | `sreach_run`, `sfwd_edge` | ✅ proved |
+| **The counterexamples are sDπFR reductions** | `coop_not_sound_calculus`, `xi_square_fails_calculus`, `phi_square_fails_calculus` | ✅ proved |
 
 There is no `sorry`, `admit` or `native_decide`. Every theorem depends only on
 Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
@@ -210,9 +212,14 @@ repair both lemmas.
 
 * A system `Ψ ▷ κ̃ : L` is represented by its causal graph `Ψ`. In every backward
   rule the configuration is determined by the graph.
-* The forward semantics is abstracted by invariants every concrete rule
-  satisfies (`ValidStep`). Positive results therefore hold for the concrete
-  calculus too.
+* The forward semantics of sDπFR is formalized in `CalculusSyntax.lean`
+  (processes, keyed configurations, the ten rules, `Σ(Ψ)`, `fwd-step`). Every
+  edge it adds is a `Run` edge (`sreach_run`), so the theorems about runs hold
+  for the calculus; each counterexample graph is an explicit sDπFR reduction
+  (`CalculusExamples.lean`). Left out, as they never change an edge:
+  restriction, α-conversion, capture-avoiding substitution. Like the thesis,
+  there is no rule for `if`. `Σ(∅)` is empty in the thesis, so we start from an
+  initial network `net₀`.
 * `Ψ ⊢ n_λ : alive` is read graph-locally: created (or initial), not killed,
   positive incarnation. `Ψ ⊢ n_λ : dead` means a kill edge for `n_λ` exists.
 * Deriving causal consistency from the four axioms is the general theorem of
@@ -236,6 +243,9 @@ RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes 
 RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
 RevHoles/Unified.lean         runs, the view, recursive forgetting, both view squares
 RevHoles/UnifiedExample.lean  both filter counterexamples are runs
+RevHoles/CalculusSyntax.lean  sDπFR: processes, reduction rules, Σ(Ψ), fwd-step
+RevHoles/Calculus.lean        every forward step of sDπFR adds a run edge
+RevHoles/CalculusExamples.lean the counterexamples are sDπFR reductions
 ```
 
 ## Building

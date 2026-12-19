@@ -180,6 +180,9 @@ The view commutes with $\cobwd$, up to garbage (\cref{thm:view}) & \lean{view\_s
 Recursive forgetting: sound up to garbage & \lean{coopR\_sound\_mod\_garbage} & proved \\
 Recursive forgetting removes nothing remembered & \lean{coopR\_quiet} & proved \\
 Progress, recursive forgetting & \lean{coopR\_progress} & proved \\
+\midrule
+Every sD$\pi$FR forward step adds a run edge & \lean{sreach\_run}, \lean{sfwd\_edge} & proved \\
+The counterexamples are sD$\pi$FR reductions & \lean{*\_calculus} & proved \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -330,9 +333,22 @@ configuration, so we work with graphs. Moreover, in most of the development we
 abstract the rules of \cref{tab:shapes} into four invariants every forward step
 satisfies (\lean{ValidStep}): the edge produces something, everything it reads is
 initial or already produced, everything it produces is fresh, and every live
-location it reads without rewriting is alive. Positive results proved for this
-abstraction hold for the concrete calculus. Only the progress theorem
+location it reads without rewriting is alive. Only the progress theorem
 (\cref{sec:progress}) needs the exact shapes (\lean{Shape}).
+
+\paragraph{The calculus itself.} We also formalize the forward semantics of
+sD$\pi$FR: processes, keyed configurations, the ten reduction rules with their
+read and written resources, the network $\Sigma(\G)$, and \rl{fwd-step}
+(\lean{CalculusSyntax.lean}). Two facts, both proved in Lean, connect it to the
+graphs. First, every edge that \rl{fwd-step} adds is an edge of a run
+(\lean{sreach\_run}), so every result proved for runs holds for the graphs of
+the calculus. Second, each graph used in a counterexample below is produced by an
+explicit reduction of sD$\pi$FR from a well-formed initial system
+(\lean{CalculusExamples.lean}). The converse of the first fact does not hold in
+general and is not needed: the abstract shapes allow, for instance, an edge that
+consumes three processes. The formalization leaves out restriction,
+$\alpha$-conversion and capture-avoiding substitution, none of which affects an
+edge, and, like the thesis, has no rule for \textsf{if}.
 
 \begin{definition}[Alive and dead incarnations]
 An incarnation $n_\lambda$, $\lambda>0$, is \emph{dead} in $\G$ if some edge of $\G$
@@ -1213,6 +1229,9 @@ File & Content \\
 \lean{Filters.lean} & the filters $\xi$, $\phi$ and the failure of their lemmas \\
 \lean{Unified.lean} & runs, the view, recursive forgetting, both squares \\
 \lean{UnifiedExample.lean} & both filter counterexamples are runs \\
+\lean{CalculusSyntax.lean} & sD$\pi$FR: processes, rules, $\Sigma(\G)$, \rl{fwd-step} \\
+\lean{Calculus.lean} & every forward step of sD$\pi$FR adds a run edge \\
+\lean{CalculusExamples.lean} & the counterexamples are sD$\pi$FR reductions \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1221,8 +1240,10 @@ File & Content \\
 choices, all documented in the sources. Systems are represented by their graphs.
 Aliveness and death of locations are read off the graph, since their definitions
 are commented out in the thesis sources. A first creation reads the ``never
-existed'' resource $m_0$. The configuration part of a system and structural
-congruence are not modelled. Concrete examples are checked by \lean{decide},
+existed'' resource $m_0$. The thesis' $\Sigma(\G)$ reads only tails, so
+$\Sigma(\emptyset)$ is empty and no location would be alive: we start from an
+initial network. Configurations are modelled for the forward semantics; the
+backward rules act on graphs, which determine the configuration. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms

@@ -10,3 +10,6 @@ import RevHoles.Progress
 import RevHoles.Filters
 import RevHoles.Unified
 import RevHoles.UnifiedExample
+import RevHoles.CalculusSyntax
+import RevHoles.Calculus
+import RevHoles.CalculusExamples

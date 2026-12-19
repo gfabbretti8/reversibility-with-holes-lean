@@ -1,4 +1,5 @@
 import RevHoles.CooperativeFixed
+import RevHoles.CalculusSyntax
 
 /-!
 # The filter functions `ξ` and `φ` (Lemmas 5.4.1 and 5.5.1 of the thesis)
@@ -110,9 +111,9 @@ the filtered system has forgotten a failure that the unfiltered one restores. -/
 
 namespace XiCounterexample
 
-def I0 : Finset Res := {.key 0, .key 1, .loc 0 1, .loc 1 0}
-def I : Set Res := {r | r ∈ I0}
-instance : DecidablePred (· ∈ I) := fun r => inferInstanceAs (Decidable (r ∈ I0))
+/-- The initial resources of the sDπFR system that produces this graph
+(`CalculusExamples.lean`): κ0 and κ1 on `⊥`, `⊥₁`, and `m₀` for every other `m`. -/
+abbrev I : Set Res := Init botNet [0, 1]
 
 def e1 : Edge := ⟨{.key 0, .loc 0 1, .loc 1 0}, {.key 2, .loc 1 1}⟩
 def e2 : Edge := ⟨{.key 2, .loc 1 1}, {.key 3, .loc 1 (-1)}⟩
@@ -247,9 +248,9 @@ in flight in `Ψ₁`, at its sender. If a message in flight counted as alive, κ
 
 namespace PhiCounterexample
 
-def I0 : Finset Res := {.key 0, .key 1, .loc 0 1, .loc 1 0}
-def I : Set Res := {r | r ∈ I0}
-instance : DecidablePred (· ∈ I) := fun r => inferInstanceAs (Decidable (r ∈ I0))
+/-- The initial resources of the sDπFR system that produces this graph
+(`CalculusExamples.lean`): κ0 and κ1 on `⊥`, `⊥₁`, and `m₀` for every other `m`. -/
+abbrev I : Set Res := Init botNet [0, 1]
 
 def e1 : Edge := ⟨{.key 0, .loc 0 1, .loc 1 0}, {.key 2, .loc 1 1}⟩
 def e2 : Edge := ⟨{.key 2, .loc 1 1}, {.key 3, .key 4}⟩

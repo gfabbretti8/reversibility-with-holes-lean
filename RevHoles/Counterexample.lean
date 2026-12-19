@@ -1,4 +1,5 @@
 import RevHoles.Progress
+import RevHoles.CalculusSyntax
 
 /-!
 # A counterexample to Theorem 5.7.3 (soundness of the cooperative semantics)
@@ -30,12 +31,10 @@ namespace RevHoles.Counterexample
 
 open RevHoles
 
-/-- The bootstrap process on `⊥`, the location `⊥` itself, and the "never existed"
-markers `m₀` read by the first creation of each location (`Σ(m) = 0`). -/
-def I0 : Finset Res := {.key 0, .loc 0 1, .loc 1 0, .loc 2 0}
-def I : Set Res := {r | r ∈ I0}
-
-instance : DecidablePred (· ∈ I) := fun r => inferInstanceAs (Decidable (r ∈ I0))
+/-- The initial resources of the sDπFR system that produces this graph
+(`CalculusExamples.lean`): the bootstrap process κ0 on `⊥`, the location `⊥₁`,
+and the marker `m₀` of every location that does not exist yet (`Σ(m) = 0`). -/
+abbrev I : Set Res := Init botNet [0]
 
 def e1 : Edge := ⟨{.key 0, .loc 0 1, .loc 1 0}, {.key 1, .loc 1 1}⟩
 def e2 : Edge := ⟨{.key 1, .loc 1 1}, {.key 2, .key 3}⟩
