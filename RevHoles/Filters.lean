@@ -30,9 +30,6 @@ development, and show:
   Here the filtered graph `φ(Ψ₁)` reads a failure record it has dropped.
   The counterexample relies on the thesis' `loc`, which places a message in
   flight at its sender: when the sender dies, the message counts as dead.
-
-Both counterexamples were found by enumerating small reachable graphs
-(`tools/filter_check.py`).
 -/
 
 namespace RevHoles

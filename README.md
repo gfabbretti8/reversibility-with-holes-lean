@@ -35,7 +35,6 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | **Filter `ξ` commutes with `⇝nc` (Lemma 5.4.1)** | `XiCounterexample.xi_square_fails` | ❌ **false**, even with many steps |
 | Coherence of `ξ`, and `𝒞(ξ(Ψ)) = ξ(𝒞(Ψ))` (appendix) | `xi_coherence_fails`, `xi_cons_fails` | ❌ false |
 | **Filter `φ` commutes with `⇝co` (Lemma 5.5.1)** | `PhiCounterexample.phi_square_fails` | ❌ **false as written** (relies on a message in flight being located at its sender) |
-| Repaired filter with the rule of `CooperativeGC` | `tools/view_check.py` | ❌ false (revival, 11 edges) |
 | Recursive forgetting: sound up to garbage, removes nothing remembered, progress | `coopR_sound_mod_garbage`, `coopR_quiet`, `coopR_progress` | ✅ proved |
 | **The view commutes with `⇝nc`**, up to garbage | `view_square_nc` | ✅ proved |
 | **The view commutes with `⇝co`** (recursive forgetting), up to garbage | `view_square_coop` | ✅ proved |
@@ -188,14 +187,14 @@ repair both lemmas.
 * **The view** `View Ψ`: the least subgraph containing every kill, every edge
   touching a location that is not killed, and every cause of its edges. It keeps
   every edge with a remembered output (`view_keeps_remembered`).
-* **Recursive forgetting** `CoopBwdR`. With the rule of `CooperativeGC.lean`, an
-  11-edge run shows that undoing a failure can remove the kill of another node
-  `m` performed by a forgotten process, *reviving* `m` with work nobody
-  remembers. The new rule removes the kill, its consequences, and for every kill
+* **Recursive forgetting** `CoopBwdR`. With the rule of `CooperativeGC.lean`,
+  undoing a failure can remove the kill of another node `m` performed by a
+  forgotten process, *reviving* `m` with work nobody remembers (argued on paper
+  in §7 of the paper, not in Lean). The new rule removes the kill, its consequences, and for every kill
   it removes, the forgotten work of that node: edges performed at the node whose
-  outputs nobody remembers. "Performed at" matters: forgetting the work of
-  processes *located* at the node fails on a 13-edge run, because a message is
-  located at its sender. The rule is sound up to garbage, quiet, and has progress.
+  outputs nobody remembers. We forget work *performed at* the node, not work of
+  processes *located* there: a message is located at its sender, so its work at
+  the node would escape. The rule is sound up to garbage, quiet, and has progress.
 * **Theorem** `view_square_nc`, `view_square_coop`: if `Ψ ↜ Ψ'` then `View Ψ`
   reaches in at most one step some `H ⊇ View Ψ'` with `H \ View Ψ'` garbage.
   Both follow from `view_removal`. If a step removes `D` and every edge it turns
@@ -206,8 +205,6 @@ repair both lemmas.
   spawn that `n` performed before it died now feeds nothing, so the view drops
   it, but no rule can undo it alone: ordinary undo needs `n_1` alive, and
   `undo-failures` would also remove the kill.
-* `tools/view_check.py` replays both runs and checks the theorems on all 144,068
-  runs up to five edges: no failure; 16 steps per semantics need garbage.
 
 ## Modelling choices
 
@@ -239,8 +236,6 @@ RevHoles/Counterexample.lean  Theorem 5.7.3 fails as stated; the repair removes 
 RevHoles/Filters.lean         filters ξ, φ; Lemmas 5.4.1 and 5.5.1 fail
 RevHoles/Unified.lean         runs, the view, recursive forgetting, both view squares
 RevHoles/UnifiedExample.lean  both filter counterexamples are runs
-tools/view_check.py           revival and message runs; brute-force check of the view squares
-tools/filter_check.py         brute-force check of the filter lemmas on small graphs
 ```
 
 ## Building

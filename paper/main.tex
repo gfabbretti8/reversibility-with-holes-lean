@@ -1030,9 +1030,7 @@ is dead. It is the garbage of \cref{thm:view}.}
 
 The thesis' proof of Lemma~5.5.1 assumes that undoing a leaf does not change what
 $\phi$ keeps of the rest of the graph. \Cref{ex:phi} shows that a single undo can
-make a whole history forgotten. On a smaller graph (the same run without the
-re-creation) this only means that the square needs several steps. With the
-re-creation, $\phi$ itself produces a graph that is not head-closed: it keeps an
+make a whole history forgotten. With the re-creation, $\phi$ itself produces a graph that is not head-closed: it keeps an
 edge and drops its cause, the same defect as in the counterexample to
 Theorem~5.7.3.
 
@@ -1085,13 +1083,15 @@ produced by a kill or by a spawn to a failed node. Both counterexamples of this
 section are runs (\lean{XiCounterexample.run}, \lean{PhiCounterexample.run}).
 
 \paragraph{Revival, and recursive forgetting.} The view needs one more change, to
-the cooperative rule. With the rule of \cref{thm:garbage}, the cooperative square
-fails on an eleven-edge run. $\bot$ creates $n$ and $m$; a process on $m$ forks; a
+the cooperative rule. With the rule of \cref{thm:garbage}, the square of
+\cref{thm:view} fails, by the following argument (on paper, not in Lean).
+$\bot$ creates $n$ and $m$; a process on $m$ forks; a
 process from $n$ spawns to $m$ and kills it; another process from $n$ returns to
 $\bot$; $n$ is killed. The process that killed $m$ is forgotten, so undoing the
 failure of $n$ removes it, and with it the kill of $m$. Then $m$ is alive again,
 together with the fork it performed before dying. Nothing remembered that fork,
-so the view had dropped it, and it cannot get it back. Undoing a failure thus
+so the view had dropped it. After the step it touches the alive $m_1$, so it is
+in the new view, yet backward steps only remove edges. Undoing a failure thus
 \emph{revives} a node whose state was lost (\cref{fig:revival}).
 
 \begin{figure}[t]
@@ -1139,10 +1139,11 @@ of $m_g$, $\F_{m_g}(\G)$ (\lean{Fgt}), is the set of edges performed at $m_g$
 $\mathcal R(k)$: the least set that contains the kill $k$, is closed under
 consequences, and contains $\F_{m_g}(\G)$ for every kill of $m_g$ it contains.
 
-Work \emph{performed at} $m_g$ matters. An earlier version forgot the work of
-processes \emph{located} at $m_g$, and a message is located at its sender, so a
-message from $\bot$ that arrives at $m$ and dies there escaped forgetting. A
-thirteen-edge run breaks that version (\lean{tools/view\_check.py}).
+We forget the work \emph{performed at} $m_g$, not the work of processes
+\emph{located} at $m_g$. A message is located at its sender, so the work of a
+message from $\bot$ that arrives at $m$ would escape forgetting, and the revival
+problem would come back. The proof of \cref{thm:view} uses the site-based
+definition.
 
 The rule keeps the properties of the one it replaces. It is sound up to garbage
 (\lean{coopR\_sound\_mod\_garbage}), every edge it removes is quiet
@@ -1186,11 +1187,6 @@ nothing. The view drops it, but no rule may undo it alone: ordinary undo needs
 $n_1$ alive, and \rl{undo-failures} would also remove the kill $e_4$. The garbage is not part of the semantics: no rule collects it, and the
 theorem only says that what separates the two sides is work that nobody can
 observe.
-
-\paragraph{Checks.} \lean{tools/view\_check.py} replays the two runs above: the
-rule of \cref{thm:garbage} and forgetting by location each fail, and
-\rl{undo-kill-recursive} does not. It also checks \cref{thm:view} on every run of
-up to five edges (144\,068 graphs).
 
 %======================================================================
 \section{The Lean development}

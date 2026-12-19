@@ -78,8 +78,6 @@ thesis.
   to do by hand: 3, 6 and 9 edges.
 - **The ≈ entries (6, 19b)** are informal arguments. They could be made
   theorems: `Alive ↔ Σ`-alive on `CReachable` graphs.
-- **The search results** (`tools/`) are bounded and rely on untested Python.
-  They are hints, not evidence on a par with the Lean results.
 - **The repairs** (`CooperativeFixed`, `CooperativeGC`, `Unified`) formalize
   our own rules, not the thesis. Whether they capture the intent of cooperative
   rollback is a judgement call, not a formal question.
