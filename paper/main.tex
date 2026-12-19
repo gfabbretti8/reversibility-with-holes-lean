@@ -83,8 +83,8 @@ the nose, a rule that is sound up to unobservable \emph{garbage}, and a refined
 notion of ``remembered'' under which undoing a failure never erases the history
 of a live process and always fires when the thesis says it should. The lemmas
 relating the semantics to the filtered view of a failed system also fail as
-written; we give machine-checked counterexamples. The smallest cooperative one relies
-on the thesis placing a message in flight at its sender. A single filter, the \emph{view}, repairs
+written; we give machine-checked counterexamples. The cooperative one relies on the
+thesis placing a message in flight at its sender. A single filter, the \emph{view}, repairs
 both, once the cooperative rule also forgets recursively: undoing a failure could
 otherwise revive a node whose state was lost. One argument proves both squares. The document is
 self-contained: it recalls the calculus, the three semantics and every
@@ -912,12 +912,9 @@ $\xi_\G(\G)$ and $\phi(\G)$ for $\phi_\G(\G)$.
 If $\G\cobwd\G_1$ then $\phi(\G)\cobwd\phi(\G_1)$.
 \end{quote}
 
-The thesis states these as commuting squares. Before formalizing them we
-enumerated the reachable graphs of the calculus over three locations (144\,068
-graphs up to five edges) and tested both squares (\lean{tools/filter\_check.py}),
-with the thesis' rules read literally. Both fail, even when the bottom arrow may
-be any number of steps: $\xi$ already on three edges, $\phi$ on six. Lean confirms the smallest
-counterexamples (\lean{Filters.lean}).
+The thesis states these as commuting squares. Lean refutes both for the rules
+as written, even when the bottom arrow may be any number of steps
+(\lean{Filters.lean}): $\xi$ on three edges, $\phi$ on six.
 
 \begin{example}[$\xi$ forgets a failure that the full graph restores]
 \label{ex:xi}
@@ -985,9 +982,11 @@ e_4 = \edge{\kappa_4,n_1}{\kappa_6,n_{-1}} & e_5 = \edge{\kappa_1,\bot_1,n_{-1}}
 \]
 The process $\kappa_8$ is alive on $\bot_1$, so $\kappa_0,\kappa_2,\kappa_3,\kappa_5$ and
 $n_1$ are remembered; $\kappa_1$ is remembered through $\kappa_7$ on the alive $n_2$.
-Hence $\phi(\G) = \G$. Undoing the arrival $e_6$ is an ordinary step, and it
-removes the only living descendant of the processes of $n_1$. In
-$\G_1 = \G\setminus\{e_6\}$ only $\kappa_1$ is remembered, so
+Hence $\phi(\G) = \G$. Undoing the arrival $e_6$ is an ordinary step: the
+message $\kappa_5$ is back in flight. The thesis' $loc$ places it where it was
+sent: $e_3$ reads $n_1$, so $loc(\kappa_5,\G_1)=n_1$, which is dead. So $\kappa_5$
+counts as dead, and nothing of $n_1$ is remembered any more: in
+$\G_1 = \G\setminus\{e_6\}$ only $\kappa_1$ is remembered, and
 $\phi(\G_1) = \{e_5\}$. This graph contains the re-creation $e_5$, which reads
 $n_{-1}$, but not the kill $e_4$ that produced it. A cooperative derivation can
 only remove the kill $e_4$ with \rl{undo-kill-cooperative}, which also removes its
@@ -1037,30 +1036,30 @@ re-creation, $\phi$ itself produces a graph that is not head-closed: it keeps an
 edge and drops its cause, the same defect as in the counterexample to
 Theorem~5.7.3.
 
-\paragraph{Messages in flight.} \Cref{ex:phi} depends on where the thesis places
-a message. The spawn $e_3$ reads $n_1$, so $loc(\kappa_5,\G)=n_1$: a message in
-flight sits at its sender, and dies with it. In $\G_1$ the message $\kappa_5$ is
-still travelling, yet it counts as dead, and this is why nothing of $n_1$ is
-remembered. If a message in flight counted as alive (it is in the network, not
-on $n$), then $\kappa_3$, $\kappa_2$ and $\kappa_0$ would stay remembered,
-$\phi(\G_1)=\G_1$, and the square would close. With that reading, and the literal
-rule, the search finds no counterexample on runs of up to five edges, but it
-finds some on six. We have not yet analysed them: the checker recognises a
-message in flight only by its shape, so it may count a local step as a message.
-Lemma~5.5.1 fails for the definitions as written; whether it survives a better
-placement of messages is open.
+\paragraph{The counterexample is about messages, not about $\phi$.}
+\Cref{ex:phi} needs a message in flight to die with its sender. If a message in
+flight counted as alive (it is in the network, not on $n$), then $\kappa_3$,
+$\kappa_2$ and $\kappa_0$ would stay remembered, $\phi(\G_1)=\G_1$, and the square
+would close with zero steps. So \cref{ex:phi} refutes Lemma~5.5.1 for the
+definition of $loc$ as written, and says nothing against the filter itself. We
+have no counterexample to Lemma~5.5.1 once $loc$ gives a message in flight a
+place of its own, and no proof either: that is open.
 
 \paragraph{What this means.} Both filters can keep an edge while dropping what it
 read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ keeps
-a re-creation whose failure nobody remembers. The backward semantics run on the
-full graph then reach states that the filtered system cannot.
+a re-creation whose failure nobody remembers, when a message in flight dies with
+its sender. The backward semantics run on the full graph then reach states that
+the filtered system cannot.
 
 \subsection{One view for both semantics}
 \label{sec:view}
 
-\paragraph{Closing downward is not enough.} Closing $\xi$ and $\phi$ under causes
-does not help: on five edges both squares still fail (\lean{tools/filter\_check.py}).
-What both filters lack is the failure itself. We keep it, and everything it needs.
+\paragraph{Why a new filter.} The failure of $\xi$ is genuine: \cref{ex:xi} has
+no messages, and $\xi$ drops the failure itself. For $\phi$ the only
+counterexample we have is the one about messages. The view below keeps every
+failure and everything it needs; it repairs $\xi$, and for cooperative systems
+it is an alternative to $\phi$ that does not depend on where a message in
+flight is located. We do not claim that $\phi$ needs replacing.
 
 \begin{definition}[View]
 An edge is a \emph{seed} of $\G$ if it is a kill, or if it touches (reads or

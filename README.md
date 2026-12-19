@@ -155,9 +155,7 @@ incarnation is remembered) is expected but not proved. The 9-edge example is bui
 
 The thesis models what a failed system can still see with two filters, `ξ`
 (non-cooperative) and `φ` (cooperative), and claims each commutes with its
-backward semantics. We first enumerated the reachable graphs over three
-locations (`tools/filter_check.py`: 144,068 graphs up to five edges), then
-formalized the smallest counterexamples
+backward semantics. Lean refutes both for the rules as written
 (`Filters.lean`).
 
 * **`ξ`.** ⊥ creates `n`, `n` is killed, ⊥ recreates `n`. The kill is followed
@@ -175,10 +173,9 @@ formalized the smallest counterexamples
   This relies on the thesis' `loc`, which places a message in flight at its
   sender: once `n` is dead, the travelling message counts as dead too. If a
   message in flight counts as alive, `φ(Ψ₁) = Ψ₁` and the square closes; with
-  that reading and the literal rule, `tools/filter_check.py 5 net` finds no
-  counterexample up to five edges, but a search on six edges finds some, not
-  yet analysed (the checker spots messages by shape only). Lemma 5.5.1 fails as
-  written; whether it survives a better placement of messages is open.
+  that reading there is no known counterexample and no proof: Lemma 5.5.1 fails
+  for `loc` as written, and is open once messages in flight get a place of
+  their own. The view repairs `ξ`; for `φ` it is an alternative, not a fix.
 
 Both filters can keep an edge while dropping what it read.
 
