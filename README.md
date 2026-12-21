@@ -23,10 +23,10 @@ examples. Rebuild it with `cd paper && latexmk -pdf main.tex`.
 | Result in the thesis | Lean | Status |
 |---|---|---|
 | Loop Lemma (5.7.1) | `loop_lemma`, `loop_lemma'` | ✅ proved |
-| Square Property (5.7.2) | `square_property` | ✅ proved |
+| Square Property (5.7.2) | `square_property` | ✅ proved for a stricter concurrency; false for Definition 5.7.2 as written if `n⁺` means a positive incarnation (`ThesisSP.sp_fails`) |
 | Backward Transitions are Independent (5.7.3) | `backward_independent` | ✅ proved |
 | Well-Foundedness (5.7.4) | `wellFounded_bwd` | ✅ proved |
-| **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound` | ✅ proved |
+| **Soundness of the non-cooperative semantics (Thm 5.7.2)** | `nc_sound`, `nc_sound_mixed` | ✅ proved |
 | **Soundness of the cooperative semantics (Thm 5.7.3)** | `Counterexample.coop_not_sound` | ❌ **false as stated**: counterexample |
 | Soundness of a **repaired** cooperative rule | `coop_fixed_sound` | ✅ proved |
 | Cooperative soundness **up to garbage** | `coop_sound_mod_garbage` | ✅ proved |
@@ -216,12 +216,15 @@ repair both lemmas.
   (processes, keyed configurations, the ten rules, `Σ(Ψ)`, `fwd-step`). Every
   edge it adds is a `Run` edge (`sreach_run`), so the theorems about runs hold
   for the calculus; each counterexample graph is an explicit sDπFR reduction
-  (`CalculusExamples.lean`). Left out, as they never change an edge:
-  restriction, α-conversion, capture-avoiding substitution. Like the thesis,
-  there is no rule for `if`. `Σ(∅)` is empty in the thesis, so we start from an
-  initial network `net₀`.
+  (`CalculusExamples.lean`). Rule `new` replaces the bound name by a fresh one;
+  this matters because `ν` also binds locations. Bound names are not renamed by
+  substitution, but no name is ever captured if the initial free and bound names
+  are disjoint (`SReach.hygienic`). Like the thesis, there is no rule for `if`.
+  `Σ(∅)` is empty in the thesis, so we start from an initial network `net₀`,
+  such as the thesis' `0̂` (`botNet`).
 * `Ψ ⊢ n_λ : alive` is read graph-locally: created (or initial), not killed,
-  positive incarnation. `Ψ ⊢ n_λ : dead` means a kill edge for `n_λ` exists.
+  positive incarnation. `Ψ ⊢ n_λ : dead` means a kill edge for `n_λ` exists. On
+  sDπFR graphs this is exactly `Σ(Ψ) ⊢ n_λ : alive` (`alive_iff_sigma`).
 * Deriving causal consistency from the four axioms is the general theorem of
   Lanese, Phillips and Ulidowski (FoSSaCS 2020) and is not re-proved here.
 
@@ -246,6 +249,9 @@ RevHoles/UnifiedExample.lean  both filter counterexamples are runs
 RevHoles/CalculusSyntax.lean  sDπFR: processes, reduction rules, Σ(Ψ), fwd-step
 RevHoles/Calculus.lean        every forward step of sDπFR adds a run edge
 RevHoles/CalculusExamples.lean the counterexamples are sDπFR reductions
+RevHoles/Hygiene.lean         rule `new` is fresh, substitution never captures a name
+RevHoles/Adequacy.lean        `Alive` is `Σ(Ψ)`; Theorem 5.7.2 for mixed histories
+RevHoles/Readings.lean        where the wording of the thesis matters: "dead", concurrency
 ```
 
 ## Building

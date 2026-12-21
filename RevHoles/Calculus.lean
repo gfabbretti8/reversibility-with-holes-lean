@@ -37,19 +37,19 @@ lemma rank_create {g : ℤ} (hg : 0 ≤ g) : incRank (-g) < incRank (g + 1) := b
 
 section Rules
 
-variable {net : ℕ → ℤ → Prop} {Ls : List Item} {R W : Finset Res} {L' : List Item}
+variable {net : ℕ → ℤ → Prop} {fr : ℕ → Prop} {Ls : List Item} {R W : Finset Res} {L' : List Item}
 
-lemma LStep.R_net (h : LStep net Ls R W L') : ∀ r ∈ R, ∃ n v, r = .loc n v ∧ net n v := by
+lemma LStep.R_net (h : LStep net fr Ls R W L') : ∀ r ∈ R, ∃ n v, r = .loc n v ∧ net n v := by
   cases h <;> simp_all
 
-lemma LStep.W_cases (h : LStep net Ls R W L') :
+lemma LStep.W_cases (h : LStep net fr Ls R W L') :
     W = ∅ ∨ ∃ n c w, W = {.loc n w} ∧ Res.loc n c ∈ R ∧ net n c ∧ incRank c < incRank w := by
   cases h with
   | kill hn hl => exact Or.inr ⟨_, _, _, rfl, by simp, hn, rank_kill hl⟩
   | createS _ _ hm hg => exact Or.inr ⟨_, _, _, rfl, by simp, hm, rank_create hg⟩
   | _ => exact Or.inl rfl
 
-lemma LStep.neg (h : LStep net Ls R W L') :
+lemma LStep.neg (h : LStep net fr Ls R W L') :
     (∃ n i, i < 0 ∧ Res.loc n i ∈ W) → ∃ n l, L' = [.proc .nil n l] := by
   cases h with
   | kill => exact fun _ => ⟨_, _, rfl⟩
@@ -59,19 +59,19 @@ lemma LStep.neg (h : LStep net Ls R W L') :
     omega
   | _ => simp
 
-lemma LStep.free (h : LStep net Ls R W L') : R = ∅ → W = ∅ ∧ L' = [.emsg] := by
+lemma LStep.free (h : LStep net fr Ls R W L') : R = ∅ → W = ∅ ∧ L' = [.emsg] := by
   cases h <;> simp
 
-lemma LStep.out (h : LStep net Ls R W L') :
+lemma LStep.out (h : LStep net fr Ls R W L') :
     ∀ P n l, Item.proc P n l ∈ L' → ¬ (∃ n i, i < 0 ∧ Res.loc n i ∈ W) →
       Res.loc n l ∈ W ∨ (Res.loc n l ∈ R ∧ W = ∅) := by
   cases h <;> simp_all <;> rintro P n l (⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩) <;> exact ⟨rfl, rfl⟩
 
-lemma LStep.inputs (h : LStep net Ls R W L') :
+lemma LStep.inputs (h : LStep net fr Ls R W L') :
     ∀ it ∈ Ls, it ≠ .emsg ∧ ∀ n l, it ≠ .proc .nil n l := by
   cases h <;> simp
 
-lemma LStep.ne_nil (h : LStep net Ls R W L') : L' ≠ [] := by
+lemma LStep.ne_nil (h : LStep net fr Ls R W L') : L' ≠ [] := by
   cases h <;> simp
 
 end Rules
@@ -292,13 +292,13 @@ lemma shape_onLoc {I : Set Res} {G : Graph} {L : List (ℕ × Item)} {ks : List 
 
 lemma SInv.shape {G : Graph} {N L : List (ℕ × Item)} {R W : Finset Res} {L' : List Item}
     {ks : List ℕ} (hS : SInv net₀ K ⟨G, N⟩) (hsub : L.Subperm N)
-    (hl : LStep (NetIs net₀ G) (L.map Prod.snd) R W L') (hlen : ks.length = L'.length) :
+    (hl : LStep (NetIs net₀ G) (FreshName net₀ G N) (L.map Prod.snd) R W L') (hlen : ks.length = L'.length) :
     Shape (Init net₀ K) G (mkEdge L R ks W) := by
   generalize hLs : L.map Prod.snd = Ls at hl
   cases hl with
   | msg _ hl _ => exact shape_onLoc hl
   | bang _ hl => exact shape_onLoc hl
-  | new _ hl => exact shape_onLoc hl
+  | new _ hl _ => exact shape_onLoc hl
   | fork _ hl => exact shape_onLoc hl
   | spawnC _ hl => exact shape_onLoc hl
   | createF _ hl => exact shape_onLoc hl
@@ -596,13 +596,13 @@ namespace RevHoles
 
 /-! ## Building reductions on concrete systems -/
 
-lemma LStep.mono {net net' : ℕ → ℤ → Prop} (hn : ∀ n v, net n v → net' n v)
-    {Ls : List Item} {R W : Finset Res} {L' : List Item} (h : LStep net Ls R W L') :
-    LStep net' Ls R W L' := by
+lemma LStep.mono {net net' : ℕ → ℤ → Prop} {fr : ℕ → Prop} (hn : ∀ n v, net n v → net' n v)
+    {Ls : List Item} {R W : Finset Res} {L' : List Item} (h : LStep net fr Ls R W L') :
+    LStep net' fr Ls R W L' := by
   cases h with
   | msg a b c => exact .msg (hn _ _ a) b c
   | bang a b => exact .bang (hn _ _ a) b
-  | new a b => exact .new (hn _ _ a) b
+  | new a b c => exact .new (hn _ _ a) b c
   | fork a b => exact .fork (hn _ _ a) b
   | spawnC a b => exact .spawnC (hn _ _ a) b
   | spawnF => exact .spawnF
@@ -616,7 +616,7 @@ and activeness through "no edge reads the key". -/
 lemma SReach.fwd {net₀ : ℕ → ℤ} {N₀ : List (ℕ × Item)} (h0 : InitOK net₀ N₀) {G : Graph}
     {N : List (ℕ × Item)} (h : SReach net₀ N₀ ⟨G, N⟩) (L : List (ℕ × Item))
     {R W : Finset Res} {L' : List Item} (ks : List ℕ)
-    (hl : LStep (Cur net₀ G) (L.map Prod.snd) R W L') (hsub : L.Subperm N)
+    (hl : LStep (Cur net₀ G) (FreshName net₀ G N) (L.map Prod.snd) R W L') (hsub : L.Subperm N)
     (hact : ∀ p ∈ L, ∀ d ∈ G, Res.key p.1 ∉ d.head) (hnd : ks.Nodup)
     (hlen : ks.length = L'.length)
     (hfresh : ∀ κ ∈ ks, κ ∉ N.map Prod.fst ∧ ∀ e ∈ G, Res.key κ ∉ e.head ∪ e.tail) :

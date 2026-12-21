@@ -23,15 +23,19 @@ What is simplified, and why it does not affect the edges:
 
 * a configuration is a list of keyed items; picking any sub-multiset of it
   (`List.Subperm`) stands for the rules `par` and `str`;
-* restrictions `νu`, and the side condition of rule `new`, are dropped: no edge
-  mentions a channel name;
-* substitution does not rename bound names (no α-conversion);
+* systems carry no restrictions `νu.S`: rule `new` replaces the bound name by a
+  fresh one (`FreshName`), which is what scope extrusion up to α-conversion
+  does. This matters for the edges, because `ν` also binds location names;
+* substitution does not rename bound names. No name is ever captured when the
+  free and bound names of the initial system are disjoint
+  (`SReach.hygienic` in `Hygiene.lean`), which α-conversion always allows;
 * `if` has no reduction rule in the thesis, so here it never reduces.
 
 Two choices fill gaps in the thesis:
 
 * `Σ(Ψ)` reads only the tails of `Ψ`, so `Σ(∅)` is empty and no location,
-  `⊥` included, would ever be alive. We start from an initial network `net₀`;
+  `⊥` included, would ever be alive. We start from an initial network `net₀`,
+  such as the thesis' `0̂` (Chapter 4), which is `botNet`;
   `Σ(Ψ)` agrees with the thesis on every location that `Ψ` writes.
 * `create-s` asks `Σ(m) = −γ` with `m` dead. For a location that never existed
   `Σ(m) = 0`. The thesis says the rule creates "or reactivates" a location, so
@@ -82,35 +86,57 @@ inductive Item where
   | emsg
   deriving DecidableEq
 
+/-- All the names of a process, free or bound. -/
+def Proc.names : Proc → List ℕ
+  | .nil => []
+  | .out x v P => x :: v ++ P.names
+  | .inp x u P => x :: u ++ P.names
+  | .bang x u P => x :: u ++ P.names
+  | .nu w P => w :: P.names
+  | .ite r s P Q => r :: s :: P.names ++ Q.names
+  | .par P Q => P.names ++ Q.names
+  | .spawn n P => n :: P.names
+  | .kill => []
+  | .create n P => n :: P.names
+
+/-- All the names of an item. -/
+def Item.names : Item → List ℕ
+  | .proc P n _ => n :: P.names
+  | .smsg m P => m :: P.names
+  | .emsg => []
+
 /-! ## Reduction rules
 
-`LStep net L R W L'`: the items `L` reduce to `L'`, reading `R` and writing `W`,
-on a network in which location `n` has incarnation `v` iff `net n v`. The
+`LStep net fr L R W L'`: the items `L` reduce to `L'`, reading `R` and writing `W`,
+on a network in which location `n` has incarnation `v` iff `net n v`, and where
+`fr w` says that the name `w` is fresh (used by rule `new` only). The
 thesis' standing assumption `Σ ⊢ n_λ : alive` is `net n λ ∧ 0 < λ`. -/
-inductive LStep (net : ℕ → ℤ → Prop) : List Item → Finset Res → Finset Res → List Item → Prop
+inductive LStep (net : ℕ → ℤ → Prop) (fr : ℕ → Prop) :
+    List Item → Finset Res → Finset Res → List Item → Prop
   | msg {x n : ℕ} {v u : List ℕ} {P Q : Proc} {l : ℤ} : net n l → 0 < l → v.length = u.length →
-      LStep net [.proc (.out x v Q) n l, .proc (.inp x u P) n l] {.loc n l} ∅
+      LStep net fr [.proc (.out x v Q) n l, .proc (.inp x u P) n l] {.loc n l} ∅
         [.proc (P.subst (subFor u v)) n l, .proc Q n l]
   | bang {x n : ℕ} {u : List ℕ} {P : Proc} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc (.bang x u P) n l] {.loc n l} ∅
+      LStep net fr [.proc (.bang x u P) n l] {.loc n l} ∅
         [.proc (.inp x u (.par P (.bang x u P))) n l]
-  | new {w n : ℕ} {P : Proc} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc (.nu w P) n l] {.loc n l} ∅ [.proc P n l]
+  | new {w w' n : ℕ} {P : Proc} {l : ℤ} : net n l → 0 < l → fr w' →
+      LStep net fr [.proc (.nu w P) n l] {.loc n l} ∅
+        [.proc (P.subst fun y => if y = w then w' else y) n l]
   | fork {n : ℕ} {P Q : Proc} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc (.par P Q) n l] {.loc n l} ∅ [.proc P n l, .proc Q n l]
+      LStep net fr [.proc (.par P Q) n l] {.loc n l} ∅ [.proc P n l, .proc Q n l]
   | spawnC {m n : ℕ} {P : Proc} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc (.spawn m P) n l] {.loc n l} ∅ [.smsg m P]
+      LStep net fr [.proc (.spawn m P) n l] {.loc n l} ∅ [.smsg m P]
   | spawnF {m : ℕ} {P : Proc} :
-      LStep net [.smsg m P] ∅ ∅ [.emsg]
+      LStep net fr [.smsg m P] ∅ ∅ [.emsg]
   | spawnS {m : ℕ} {P : Proc} {g : ℤ} : net m g → 0 < g →
-      LStep net [.smsg m P] {.loc m g} ∅ [.proc P m g]
+      LStep net fr [.smsg m P] {.loc m g} ∅ [.proc P m g]
   | kill {n : ℕ} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc .kill n l] {.loc n l} {.loc n (-l)} [.proc .nil n l]
+      LStep net fr [.proc .kill n l] {.loc n l} {.loc n (-l)} [.proc .nil n l]
   | createS {m n : ℕ} {P : Proc} {l g : ℤ} : net n l → 0 < l → net m (-g) → 0 ≤ g →
-      LStep net [.proc (.create m P) n l] {.loc n l, .loc m (-g)} {.loc m (g + 1)}
+      LStep net fr [.proc (.create m P) n l] {.loc n l, .loc m (-g)} {.loc m (g + 1)}
         [.proc P m (g + 1)]
   | createF {m n : ℕ} {P : Proc} {l : ℤ} : net n l → 0 < l →
-      LStep net [.proc (.create m P) n l] {.loc n l} ∅ [.proc .nil n l]
+      LStep net fr [.proc (.create m P) n l] {.loc n l} ∅ [.proc .nil n l]
 
 /-! ## The network of a causal graph -/
 
@@ -146,13 +172,25 @@ def keysF (L : List (ℕ × Item)) : Finset Res := (L.map fun p => Res.key p.1).
 def mkEdge (L : List (ℕ × Item)) (R : Finset Res) (ks : List ℕ) (W : Finset Res) : Edge :=
   ⟨keysF L ∪ R, (ks.map Res.key).toFinset ∪ W⟩
 
+/-- `w` is fresh for `Ψ ▷ N`: it occurs in no item (free or bound), no edge
+mentions it as a location, and the initial network has no location `w`. This is
+the side condition `u ∉ fn(Υ) ∪ {n, λ}` of rule `new` together with that of
+`par`, which protects the names of the idle components. -/
+def FreshName (net₀ : ℕ → ℤ) (G : Graph) (N : List (ℕ × Item)) (w : ℕ) : Prop :=
+  (∀ p ∈ N, w ∉ p.2.names) ∧
+    (∀ e ∈ G, ∀ r ∈ e.head ∪ e.tail, r.locName ≠ some w) ∧ net₀ w = 0
+
+instance (net₀ : ℕ → ℤ) (G : Graph) (N : List (ℕ × Item)) (w : ℕ) :
+    Decidable (FreshName net₀ G N w) := by
+  unfold FreshName; infer_instance
+
 /-- Rule `fwd-step`, closed under `par` and `str`. -/
 inductive SFwd (net₀ : ℕ → ℤ) : Sys → Sys → Prop
   | step {G : Graph} {N L : List (ℕ × Item)} {R W : Finset Res} {L' : List Item}
       {ks : List ℕ} :
       L.Subperm N →
       (∀ p ∈ L, ∀ b, ¬ Causes G (.key p.1) b) →
-      LStep (NetIs net₀ G) (L.map Prod.snd) R W L' →
+      LStep (NetIs net₀ G) (FreshName net₀ G N) (L.map Prod.snd) R W L' →
       ks.Nodup → ks.length = L'.length →
       (∀ κ ∈ ks, κ ∉ N.map Prod.fst ∧ ∀ e ∈ G, Res.key κ ∉ e.head ∪ e.tail) →
       SFwd net₀ ⟨G, N⟩ ⟨insert (mkEdge L R ks W) G, N ++ ks.zip L'⟩

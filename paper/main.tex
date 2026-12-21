@@ -74,8 +74,8 @@ in~\cite{FabbrettiLS24}) studies reversibility in this setting through a
 \emph{non-cooperative} and \emph{cooperative}, that must cope with holes. We
 report on a mechanization of that chapter in Lean~4 and Mathlib~\cite{repo}. The
 axioms of causal consistency for the complete semantics and the soundness of the
-non-cooperative semantics are confirmed, although the latter's paper proof has a
-gap. The soundness of the cooperative semantics, however, is \emph{false} as
+non-cooperative semantics are confirmed, although the former need a slightly
+stricter notion of concurrency and the latter's paper proof has a gap. The soundness of the cooperative semantics, however, is \emph{false} as
 stated: we give a nine-edge counterexample, checked by the proof assistant, in which
 the cooperative rule leaves behind an action whose cause it erased. We then
 repair the semantics in three steps, each machine-checked: a rule that is sound on
@@ -135,11 +135,12 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
 \lean{Quot.sound}). Our findings are:
 \begin{enumerate}[nosep]
   \item The Loop Lemma, Square Property, Backward Transitions are Independent and
-    Well-Foundedness hold for the complete semantics (\cref{sec:complete}).
+    Well-Foundedness hold for the complete semantics, the Square Property for a
+    slightly stricter notion of concurrency than the thesis' (\cref{sec:complete}).
   \item Theorem~5.7.2 (non-cooperative soundness) holds, but its paper proof hides
     a subtlety: the set being removed changes as soon as a failure is undone. We
     give a proof that removes a fixed set in reverse chronological order
-    (\cref{sec:noncoop}).
+    (\cref{sec:noncoop}). It also relies on reading ``dead'' as ``was killed''.
   \item Theorem~5.7.3 (cooperative soundness) is false as stated
     (\cref{sec:counterexample}).
   \item The filter lemmas (Lemmas 5.4.1 and 5.5.1) fail as written: neither filter
@@ -161,10 +162,11 @@ Lean's three standard axioms (\lean{propext}, \lean{Classical.choice},
 Result & Lean name & Status \\
 \midrule
 Loop Lemma (5.7.1) & \lean{loop\_lemma}, \lean{loop\_lemma'} & proved \\
-Square Property & \lean{square\_property} & proved \\
+Square Property, stricter concurrency & \lean{square\_property} & proved \\
+Square Property, Definition 5.7.2 as written & \lean{sp\_fails} & \textbf{false} \\
 Backward Transitions are Independent & \lean{backward\_independent} & proved \\
 Well-Foundedness & \lean{wellFounded\_bwd} & proved \\
-Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound} & proved \\
+Non-cooperative soundness (Thm 5.7.2) & \lean{nc\_sound}, \lean{nc\_sound\_mixed} & proved \\
 Cooperative soundness (Thm 5.7.3) & \lean{coop\_not\_sound} & \textbf{false} \\
 \midrule
 Undo lemma for closed edge sets & \lean{undo\_closed} & proved \\
@@ -183,6 +185,8 @@ Progress, recursive forgetting & \lean{coopR\_progress} & proved \\
 \midrule
 Every sD$\pi$FR forward step adds a run edge & \lean{sreach\_run}, \lean{sfwd\_edge} & proved \\
 The counterexamples are sD$\pi$FR reductions & \lean{*\_calculus} & proved \\
+Alive in $\G$ is alive in $\Sigma(\G)$ & \lean{alive\_iff\_sigma} & proved \\
+Substitution never captures a name & \lean{SReach.hygienic} & proved \\
 \bottomrule
 \end{tabular}
 \caption{Results of Chapter~5 and of this work, with their names in the Lean
@@ -346,9 +350,17 @@ the calculus. Second, each graph used in a counterexample below is produced by a
 explicit reduction of sD$\pi$FR from a well-formed initial system
 (\lean{CalculusExamples.lean}). The converse of the first fact does not hold in
 general and is not needed: the abstract shapes allow, for instance, an edge that
-consumes three processes. The formalization leaves out restriction,
-$\alpha$-conversion and capture-avoiding substitution, none of which affects an
-edge, and, like the thesis, has no rule for \textsf{if}.
+consumes three processes. Like the thesis, the formalization has no rule for
+\textsf{if}.
+
+\paragraph{Names.} Restriction binds channels and also \emph{locations}, which
+edges mention, so freshness matters: $\nu n.\,\mathtt{create}(n,P)$ must create a
+new location, not recreate a dead one that happens to be called $n$. In place of
+scope extrusion and $\alpha$-conversion, rule \rl{new} replaces the bound name by
+one that occurs nowhere in the system (\lean{FreshName}). Substitution does not
+rename bound names, and does not need to: if no name is both free and bound in
+the initial system, which $\alpha$-conversion always allows, the same holds in
+every reachable system, so no name is ever captured (\lean{SReach.hygienic}).
 
 \begin{definition}[Alive and dead incarnations]
 An incarnation $n_\lambda$, $\lambda>0$, is \emph{dead} in $\G$ if some edge of $\G$
@@ -356,6 +368,12 @@ reads $n_\lambda$ and writes $n_{-\lambda}$ (\lean{Killed}); this is the kill ed
 $n_\lambda$. It is \emph{alive} in $\G$ if it is initial or produced by an edge of
 $\G$, and not dead (\lean{Alive}).
 \end{definition}
+
+On the graphs of the calculus, $n_\lambda$ is alive in $\G$ exactly when
+$\Sigma(\G)(n)=\lambda>0$ (\lean{alive\_iff\_sigma}), as in the thesis. For
+\emph{dead} there is a choice to make, because Chapter~5 uses the notion on graphs
+without defining it. An incarnation that was killed stays dead here even after
+$n$ is recreated. \Cref{sec:noncoop} shows that the choice matters.
 
 %----------------------------------------------------------------------
 \subsection{A running example}
@@ -473,11 +491,18 @@ in the same graph.
 \begin{definition}[Concurrent transitions]
 Two coinitial transitions adding or removing $e_1$ and $e_2$ are in
 \emph{conflict} if (a) both are forward and $e_1^H\cap e_2^H$ contains a key;
-(b) both are forward and some live $n_\lambda\in e_1^H\cap e_2^H$ is rewritten by one
+(b) both are forward and some $n_\lambda\in e_1^H\cap e_2^H$ is rewritten by one
 of them ($n_{\lambda'}\in e_1^T\cup e_2^T$); or (c) one is forward, the other
 backward, and a key is in $e_1^H\cap e_2^T$ or in $e_2^H\cap e_1^T$. They are
 \emph{concurrent} otherwise. Two backward transitions are always concurrent.
 \end{definition}
+
+Clause (b) is stricter than Definition~5.7.2 of the thesis, which only considers
+locations written $n^+_\lambda$, a notation it does not define. If it means a
+positive incarnation, two processes on $\bot$ that both create $n$ are concurrent:
+they share $\bot_1$, which neither rewrites, and $n_0$, which is not positive. But
+once one of them has created $n_1$, the other cannot, and the Square Property
+fails (\lean{sp\_fails}). Clause (b) therefore ranges over every incarnation.
 
 A reversible semantics is \emph{causally consistent} if two coinitial
 derivations reach the same state exactly when they are \emph{causally
@@ -493,7 +518,8 @@ The chapter checks them for $\cpbwd$, and all are confirmed in
   edge, and every complete step is undone by a forward step (\lean{loop\_lemma}).
 \item \textbf{Square Property}: if $\G\to\G_1$ and $\G\to\G_2$ are concurrent, then
   $\G_1\to\G'$ and $\G_2\to\G'$ for some $\G'$: the steps can be performed in either
-  order and reach the same graph (\lean{square\_property}).
+  order and reach the same graph (\lean{square\_property}, where the freshness of
+  the new keys appears as the disjointness of $e_1^T$ and $e_2^T$).
 \item \textbf{Backward Transitions are Independent}: two distinct complete
   backward steps from a reachable graph are concurrent, and each remains enabled
   after the other (\lean{backward\_independent}).
@@ -591,6 +617,20 @@ $\Cn(\G)$ is closed: (i) holds because producers are unique, and (ii) because ev
 kill edge belongs to $\Cn(\G)$. Theorem~5.7.2 is then a one-line instance. In
 \cref{ex:gap} the reverse chronological order removes $k$, then $f$, and the
 target $\{f,k\}$ does not change along the way.
+
+The theorem also covers systems whose past mixes forward and non-cooperative
+backward steps, since backward steps never leave the graphs reachable by forward
+steps alone (\lean{nc\_sound\_mixed}).
+
+\paragraph{What ``dead'' must mean.} The proof uses that \emph{every} kill edge is
+in $\Cn(\G)$, including the kills of locations that were recreated since. Suppose
+that only the locations currently dead, $\Sigma(\G)(n)=-\lambda$, counted. Let a
+process of $n$ act on $q_1$, then let $q$ be killed and recreated by processes
+unrelated to $n$, and let $n$ be killed. \rl{undo-failures} would remove the action
+on $q_1$, a consequence of $n_1$, and keep the kill of $q_1$. No complete
+derivation does this: undoing the action needs $q_1$ alive, hence its kill undone
+first. Under that reading Theorem~5.7.2 is false, on a graph of the calculus
+(\lean{consNow\_unsound}).
 
 %======================================================================
 \section{Cooperative soundness fails}
@@ -919,7 +959,10 @@ in the second clause. No edge of the calculus has a location in both, so that
 reading would drop almost every edge; we read $e^H\cup e^T$. Our counterexample
 works under both readings.} The cooperative filter $\phi_\G$ keeps the creation
 of a remembered $m_\gamma$, the kill of a remembered $n_\lambda$, and every edge whose
-head contains a remembered key (\lean{PhiKeep}). We write $\xi(\G)$ for
+head contains a remembered key (\lean{PhiKeep}).\footnote{The thesis gives these
+as clauses with guards. When the guard of the clause for creations or kills fails,
+we go on to the clause for remembered keys, following its text: ``edges reading a
+process that has an alive descendant are always kept''.} We write $\xi(\G)$ for
 $\xi_\G(\G)$ and $\phi(\G)$ for $\phi_\G(\G)$.
 \end{definition}
 
@@ -1058,6 +1101,14 @@ would close with zero steps. So \cref{ex:phi} refutes Lemma~5.5.1 for the
 definition of $loc$ as written, and says nothing against the filter itself. We
 have no counterexample to Lemma~5.5.1 once $loc$ gives a message in flight a
 place of its own, and no proof either: that is open.
+
+The example also uses the order of the clauses of $\phi$: $e_5$ is kept for
+its remembered key $\kappa_1$, although $n_2$ is not remembered. If a creation were
+kept only when the created incarnation is remembered, then
+$\phi(\G)=\G\setminus\{e_5\}$ and $\phi(\G_1)=\emptyset$, which several steps do
+reach. The example adapts to that reading: let $\kappa_7$ take one more step on
+$n_2$. Then $n_2$ is remembered, $e_5$ is kept in both graphs, and the argument
+applies unchanged. We have not checked this variant in Lean.
 
 \paragraph{What this means.} Both filters can keep an edge while dropping what it
 read: $\xi$ keeps a re-creation but drops the failure it follows, and $\phi$ keeps
@@ -1232,6 +1283,9 @@ File & Content \\
 \lean{CalculusSyntax.lean} & sD$\pi$FR: processes, rules, $\Sigma(\G)$, \rl{fwd-step} \\
 \lean{Calculus.lean} & every forward step of sD$\pi$FR adds a run edge \\
 \lean{CalculusExamples.lean} & the counterexamples are sD$\pi$FR reductions \\
+\lean{Hygiene.lean} & rule \rl{new} is fresh, no name is captured \\
+\lean{Adequacy.lean} & aliveness is $\Sigma(\G)$; Theorem 5.7.2 for mixed histories \\
+\lean{Readings.lean} & the readings of ``dead'' and of concurrency that fail \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1239,15 +1293,21 @@ File & Content \\
 \paragraph{Modelling choices.} Where the thesis is ambiguous we made the following
 choices, all documented in the sources. Systems are represented by their graphs.
 Aliveness and death of locations are read off the graph, since their definitions
-are commented out in the thesis sources. A first creation reads the ``never
+are commented out in the thesis sources; for aliveness this agrees with
+$\Sigma(\G)$. A first creation reads the ``never
 existed'' resource $m_0$. The thesis' $\Sigma(\G)$ reads only tails, so
 $\Sigma(\emptyset)$ is empty and no location would be alive: we start from an
-initial network. Configurations are modelled for the forward semantics; the
+initial network, in the examples the network $\hat{\mathbf 0}$ of Chapter~4 of the
+thesis, where only $\bot$ exists. Chapter~4 also forbids killing $\bot$; the rule of
+Chapter~5 does not, and neither do we, but no example kills it. Configurations are modelled for the forward semantics; the
 backward rules act on graphs, which determine the configuration. Concrete examples are checked by \lean{decide},
 never \lean{native\_decide}.
 
 \paragraph{Not covered.} The derivation of causal consistency from the four axioms
-is the general result of~\cite{LanesePU20} and is not re-proved. The precision
+is the general result of~\cite{LanesePU20} and is not re-proved. The Loop Lemma is
+proved for the abstract steps of \cref{sec:graphs}: that redoing an undone step is
+again a step of sD$\pi$FR is not proved, nor is the correspondence between the
+backward rules on graphs and on configurations. The precision
 argument for the
 non-cooperative semantics, and the converse of progress are left for future work.
 
@@ -1256,7 +1316,8 @@ non-cooperative semantics, and the converse of progress are left for future work
 %======================================================================
 
 Mechanizing a chapter of a thesis is a good way to read it closely. The positive
-results about the complete and non-cooperative semantics are confirmed. The
+results about the complete and non-cooperative semantics are confirmed, once
+``concurrent'' and ``dead'' are made precise. The
 induction behind Theorem~5.7.2 needed a fixed target and a careful order, and this
 became a reusable undo lemma. The cooperative semantics was the interesting part.
 Its soundness theorem is false as stated because the rule removes a cause without

@@ -13,3 +13,6 @@ import RevHoles.UnifiedExample
 import RevHoles.CalculusSyntax
 import RevHoles.Calculus
 import RevHoles.CalculusExamples
+import RevHoles.Hygiene
+import RevHoles.Adequacy
+import RevHoles.Readings
